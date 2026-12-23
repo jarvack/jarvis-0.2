@@ -111,6 +111,9 @@ export function sweep({ ms = 2500 } = {}) {
   });
 }
 
+/** TP-Link's routers, cameras and hubs answer the same broadcast: only what says it's a light, plug or switch is spoken to. */
+export const isLight = (d) => !!d.info || !d.type || /PLUG|BULB|SWITCH|LIGHT|STRIP|DIMMER/i.test(d.type);
+
 export function createLights({ account, saved, keep, changed = () => {}, log = () => {}, find = sweep, port = 80 }) {
   let list = (saved() ?? []).map((l) => ({ ...l, on: null })), busy = null, error = null, notes = []; const open = new Map();
   const store = () => keep(list.map(({ on, level, ...l }) => l));
@@ -132,7 +135,7 @@ export function createLights({ account, saved, keep, changed = () => {}, log = (
   const why = (e, d) => (e instanceof WrongAccount ? 'login' : /TPAP|SPAKE/i.test(d.scheme ?? '') ? 'closed' : /ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT|ECONNRESET/.test(String(e?.code)) ? 'It’s there but won’t open a connection.' : tidy(e?.message, 90) || 'It didn’t answer.');
   /** only: one address they typed. Otherwise whoever answers the broadcast, and the lights known already. */
   async function look(only) {
-    error = null; const seen = [], trouble = [], got = only ? [{ ip: only }] : await find();
+    error = null; const seen = [], trouble = [], got = only ? [{ ip: only }] : (await find()).filter(isLight);
     log('lights', { answered: got.map((d) => `${d.model || (d.info ? 'older' : '?')} ${d.scheme ?? ''}`.trim()) });
     const known = only ? [] : [...new Set(list.map((l) => l.ip))].filter((ip) => !got.some((d) => d.ip === ip)).map((ip) => ({ ...list.find((l) => l.ip === ip), scheme: undefined, known: true }));
     await Promise.all([...got, ...known].map(async (d) => {

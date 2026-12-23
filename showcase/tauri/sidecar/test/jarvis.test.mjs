@@ -5,7 +5,7 @@ import { alike, cleanStep, deleteRoutine, listRoutines, matchRoutine, reloadRout
 import { addItems, allLists, changeItem, clearDone, deleteList, reloadLists } from '../lists.mjs';
 import { costOf, dollars, overCap } from '../costs.mjs';
 import { createCalendar, kindOf, icsUrl, readIcs } from '../calendar.mjs';
-import { createLights, homeAddress, lightCommand, unxor, xor } from '../kasa.mjs';
+import { createLights, isLight, homeAddress, lightCommand, unxor, xor } from '../kasa.mjs';
 import { awake, createNotices, notices } from '../notices.mjs';
 import { createInboxes, createMail, guess, mailTrouble, parseSort, plainText, readInbox, sortInput } from '../mail.mjs';
 import { findPlace, readWeather, weatherLine } from '../weather.mjs';
@@ -197,7 +197,7 @@ assert.match(mailTrouble({ authenticationFailed: true }, 'imap.gmail.com'), /app
   let kept = [], found = [{ ip: '192.168.1.9', info: { system: { get_sysinfo: { deviceId: 'D', alias: 'Desk', model: 'HS103(US)', relay_state: 1 } } } }, { ip: '192.168.1.10', info: { system: { get_sysinfo: { deviceId: 'S', model: 'HS300', children: [{ id: '00', alias: 'Fan', state: 0 }, { id: '01', alias: 'LED strip', state: 1 }] } } } }];
   const l = createLights({ account: async () => null, saved: () => kept, keep: (x) => { kept = x; }, find: async () => found });
   await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on]), [['Desk', true], ['Fan', false], ['LED strip', true]]); assert.ok(l.known('desk lamp') && l.known('fan') && !l.known('kitchen'));
-  await l.rename('D', 'Reading lamp'); found = []; await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on])[2], ['Reading lamp', null], 'one that is unplugged stays on the list'); await assert.rejects(l.turn(true, 'kitchen'), /don’t have a light called/); await assert.rejects(l.refresh('8.8.8.8'), /home network/); assert.deepEqual(l.state().trouble, []);
+  await l.rename('D', 'Reading lamp'); found = []; await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on])[2], ['Reading lamp', null], 'one that is unplugged stays on the list'); await assert.rejects(l.turn(true, 'kitchen'), /don’t have a light called/); await assert.rejects(l.refresh('8.8.8.8'), /home network/); assert.deepEqual([{ type: 'SMART.KASAPLUG' }, { type: 'IOT.SMARTBULB' }, { type: '' }, { type: 'SMART.DECO' }, { type: 'WIFI.ROUTER' }].map(isLight), [true, true, true, false, false], 'a router is not a light'); assert.deepEqual(l.state().trouble, []);
   assert.deepEqual(cleanStep({ do: 'lights', on: false, target: 'desk' }), { do: 'lights', on: false, target: 'desk' }); assert.equal(stepText({ do: 'lights', on: true, level: 40 }), 'Lights on at 40%');
 }
 
