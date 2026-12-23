@@ -526,3 +526,7 @@ body .px::before { clip-path: none; border-radius: calc(var(--radius) - 1px); co
 .micmeter i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--v)); background: var(--accent); opacity: .45; transition: transform .07s linear, opacity .1s; }
 .micmeter.voice i { opacity: 1; box-shadow: 0 0 10px var(--thumb-light); }
 .micmeter b { position: absolute; top: 0; bottom: 0; left: calc(var(--f) * 100%); width: 2px; background: var(--ink); }
+
+/* The full name, on the About page. */
+.wordmark { padding: 6px 2px 20px; color: #eaf7ff; }
+.wordmark svg { width: min(300px, 100%); height: auto; display: block; }

@@ -53,6 +53,6 @@ assert.ok(LIVE_WAIT >= 3 && LIVE_WAIT <= 15, 'within what the voice helper allow
   assert.match(host, /m\.kind === 'live'/, 'the overlay hears about it');
   assert.match(host, /ghost: !!Roamie\.liveSpoken/, 'spoken replies are ghosted');
   assert.match(agent, /const drawBubble = \(ctx, bb\) => \{\s*if \(bb\.ghost\) return;/, 'a ghost bubble is not drawn');
-  assert.match(agent, /b\.ghost = b\.kind === 'speech' && !!opts\.ghost/, 'only speech, never a prompt or an error');
+  assert.match(agent, /b\.ghost = b\.kind === 'speech' && \(!!opts\.ghost/, 'only speech, never a prompt or an error');
 }
 console.log('live conversation tests: passed');

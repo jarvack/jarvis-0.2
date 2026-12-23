@@ -1,6 +1,52 @@
 {
   "updates": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "kind": "new",
+          "title": "School",
+          "text": "Your grades and homework in one place, with what you need on the next test."
+        },
+        {
+          "kind": "new",
+          "title": "God's Eye View",
+          "text": "Fly down to live planes, ships, storms and cameras. Say show me flights over Tokyo."
+        },
+        {
+          "kind": "new",
+          "title": "Music and volume",
+          "text": "Pause, next song, turn it down, or play a playlist you saved. Works in routines too."
+        },
+        {
+          "kind": "new",
+          "title": "Explain this",
+          "text": "Rest your mouse on something and ask what it is."
+        },
+        {
+          "kind": "new",
+          "title": "Modes",
+          "text": "Study, Game and Quiet change how I behave until you turn them off."
+        },
+        {
+          "kind": "improved",
+          "title": "Messages stay longer",
+          "text": "And you choose how long, on the Speaking page or the dashboard."
+        },
+        {
+          "kind": "improved",
+          "title": "A tidier dashboard",
+          "text": "Fewer tabs, a fuller Home, and replies show in one place instead of two."
+        },
+        {
+          "kind": "new",
+          "title": "The Borman Industries name",
+          "text": "Spelled out in full, with the small B where there's less room."
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-22",
       "items": [
@@ -1451,17 +1497,6 @@
           "kind": "fixed",
           "title": "Steps said once, not twice",
           "text": "Guided steps were sometimes read out twice. Now you hear each one once."
-        }
-      ]
-    },
-    {
-      "version": "0.1.27",
-      "date": "2026-11-08",
-      "items": [
-        {
-          "kind": "fixed",
-          "title": "Updates download reliably",
-          "text": "Updates failed when GitHub was slow. I added a backup route so they come through."
         }
       ]
     }

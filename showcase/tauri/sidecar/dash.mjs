@@ -22,6 +22,9 @@ export const SETTINGS = {
   bargeWords: (v) => { const n = NUM(-1, 12)(v); return n == null ? null : Math.round(n); }, // -1 off, 0 only "stop", "wait" or his name
   dashEffects: (v) => v === true, dashFull: (v) => v === true, dashStart: (v) => v === true,
   mailSort: (v) => v === true, morningBrief: (v) => v === true, liveVoice: (v) => v === true, wakeWord: (v) => v === true,
+  // Replies on screen: how long, against the time it takes to read them (1 is just that).
+  replyTime: (v) => { const n = NUM(0.5, 6)(v); return n == null ? null : Math.round(n * 4) / 4; },
+  gradeAlerts: (v) => v === true, roundUp: (v) => v === true,
   dailyCap: (v) => { const n = NUM(0, 1000)(v); return n == null ? null : Math.round(n * 100) / 100; },
 };
 
@@ -37,8 +40,8 @@ export function createJarvisTools(d) {
     },
     {
       name: 'save_routine',
-      description: "Save or replace a routine: a phrase that runs fixed steps at once, without you. Use whenever they say \"when I say X, do Y\", or teach or fix one (replace by the same name, all its steps). phrases: what they'll say, plus likely variants. steps in order: {do:'open', target: app name, https link or file, app?: browser}, {do:'window', action, app}, {do:'say', text}, {do:'wait', seconds}, {do:'dashboard', on}, {do:'ask', text: something that needs you}. Windows are waited for after open, so no wait step is needed. Prefer open and window steps over ask. Then say it's ready; don't run it unless asked.",
-      parameters: z.object({ name: z.string().max(60), phrases: z.array(z.string().max(80)).max(8), steps: z.array(z.object({ do: z.enum(d.stepKinds), target: z.string().max(500).optional(), app: z.string().max(60).optional(), action: z.enum(d.windowActions).optional(), text: z.string().max(600).optional(), seconds: z.number().optional(), on: z.boolean().optional() })).min(1).max(20) }),
+      description: "Save or replace a routine: a phrase that runs fixed steps at once, without you. Use whenever they say \"when I say X, do Y\", or teach or fix one (replace by the same name, all its steps). phrases: what they'll say, plus likely variants. steps in order: {do:'open', target: app name, https link or file, app?: browser}, {do:'window', action, app}, {do:'music', action: play|pause|next|volume, target?: saved name, link or app, level?}, {do:'say', text}, {do:'wait', seconds}, {do:'dashboard', on}, {do:'mode', mode}, {do:'ask', text: something that needs you}. Windows are waited for after open, so no wait step is needed. Prefer open and window steps over ask. Then say it's ready; don't run it unless asked.",
+      parameters: z.object({ name: z.string().max(60), phrases: z.array(z.string().max(80)).max(8), steps: z.array(z.object({ do: z.enum(d.stepKinds), target: z.string().max(500).optional(), app: z.string().max(60).optional(), action: z.string().max(20).optional(), text: z.string().max(600).optional(), seconds: z.number().optional(), on: z.boolean().optional(), level: z.number().optional(), mode: z.string().max(10).optional() })).min(1).max(20) }),
       execute: async (a) => say(await d.saveRoutine(a)),
     },
     {
@@ -62,13 +65,23 @@ export function createJarvisTools(d) {
       execute: async (a) => d.inbox(a),
     },
     {
+      name: 'school', description: "Classes, grades, homework. Never do grade sums yourself. grades: all, or one course in full with what's worth redoing. need: score for target on an assignment (points, category). what_if: score of points. due: Canvas work. aim: save a target. save: a class read off their grades page. For advice look first, then give two or three concrete steps.",
+      parameters: z.object({ action: z.enum(['grades', 'need', 'what_if', 'due', 'aim', 'save']), course: z.string().max(90).optional(), points: z.number().optional(), score: z.number().optional(), category: z.string().max(60).optional(), target: z.string().max(6).optional(), days: z.number().optional(), percent: z.number().optional(), categories: z.array(z.object({ name: z.string(), weight: z.number() })).max(12).optional(), items: z.array(z.object({ name: z.string(), cat: z.string().optional(), got: z.number().nullable(), of: z.number() })).max(120).optional() }),
+      execute: async (a) => d.school(a),
+    },
+    {
+      name: 'music', description: "Music and PC volume. play target: saved name, Spotify or YouTube link, or app (none: carry on); for a song by name find its link first. level: '40', '+10', 'mute', 'unmute', for one app if given.",
+      parameters: z.object({ action: z.enum(['play', 'pause', 'next', 'previous', 'status', 'volume']), target: z.string().max(500).optional(), level: z.string().max(8).optional(), app: z.string().max(40).optional() }),
+      execute: async (a) => d.music(a),
+    },
+    {
       name: 'weather', description: "Weather now, the next hours and 6 days, for their town or another place.",
       parameters: z.object({ place: z.string().max(80).optional() }),
       execute: async (a) => d.weather(a),
     },
     {
-      name: 'dashboard', description: 'Open or close the full-screen dashboard, on a tab if given. element: a symbol or name to show in 3D on elements (or a compound there).',
-      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'calendar', 'lists', 'mail', 'routines', 'globe', 'solar', 'elements', 'map', 'costs', 'settings']).optional(), element: z.string().max(40).optional() }),
+      name: 'dashboard', description: "Open or close the full-screen dashboard, on a tab if given. element: a symbol or name to show in 3D on elements (or a compound there). world: live satellite globe, flown to place, with layers on.",
+      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'costs', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
       execute: async (a) => d.dashboard(a),
     },
   ];

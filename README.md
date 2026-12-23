@@ -1,3 +1,5 @@
+<img src="docs/borman-industries.svg" alt="Borman Industries" width="420">
+
 # Jarvis
 
 A Borman Industries build: a voice assistant for Windows with a holographic dashboard. He talks, listens for his name, runs your windows and routines, and keeps an eye on your calendar, email and reminders.
@@ -13,7 +15,10 @@ After that he updates himself: dashboard, Settings, Updates.
 ## Say
 
 - "Hey Jarvis, minimize Opera GX" · "put Discord on the left" · "minimize everything"
-- "When I say daddy's home, open Spotify and Opera GX side by side and welcome me back"
+- "When I say daddy's home, play my evening playlist, open Opera GX and welcome me back"
+- "Pause" · "next song" · "turn it down" · "study mode"
+- "What do I need on a 50 point all-task to get an A in Gov?" · "what's due this week?"
+- "Show me flights over Tokyo" · resting your mouse on something: "explain this"
 - "Open the dashboard" · "show me the solar system" · "brief me" · "stop"
 
 ## Changing him
@@ -24,6 +29,6 @@ To build on your own PC you need Rust, Node 24 and Git Bash: `cd showcase/tauri/
 
 ## Credit and license
 
-Built on [Roamies](https://github.com/KenKaiii/Roamies) by [Ken Kai](https://www.youtube.com/@kenkaidoesai), who made the desktop buddy, voice and agent underneath. [AGPL-3.0](LICENSE), like the original; if you share copies, share the source too. Other components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Built on [Roamies](https://github.com/KenKaiii/Roamies) by [Ken Kai](https://www.youtube.com/@kenkaidoesai), who made the desktop buddy, voice and agent underneath. [AGPL-3.0](LICENSE), like the original; if you share copies, share the source too. The World tab runs [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) by Bilawal Sidhu (MIT), unmodified. Other components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Not affiliated with or endorsed by Marvel, Disney or Anthropic.

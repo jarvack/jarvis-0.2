@@ -458,7 +458,8 @@
       b.rate = null;
       // ghost (a reply in a live conversation, host.js): heard, not read, so its bubble isn't drawn. It's still there
       // underneath, so the mouth, the pacing and the voice keep in step with the words. Prompts and errors never are.
-      b.ghost = b.kind === 'speech' && !!opts.ghost;
+      // Nor while the dashboard is in front: it shows the words itself. Failures always show.
+      b.ghost = b.kind === 'speech' && (!!opts.ghost || (!!R.dashFront && !b.tone));
       // point: hand target in body radii (e.g. [0.3, -1.6] points up) held while the bubble is open.
       b.point = opts.point ?? null;
       if (b.mood === 'happy') face.set('happy', 0.9);
@@ -605,7 +606,7 @@
       if (done) {
         if (!bb.hover && !bb.expanded && !R.voiceOut?.playing()) bb.dwell += dt;
         // Long enough to read, about 200 words a minute (#143: capped at 4.5 s, long replies closed mid-read).
-        const linger = clamp(1.1 + bb.text.split(/\s+/).filter(Boolean).length / 3.3, 1.3, 30);
+        const linger = clamp(1.4 + bb.text.split(/\s+/).filter(Boolean).length / 3.3, 1.8, 40) * (R.replyTime ?? 1);
         if (bb.kind === 'speech' && bb.dwell > linger && !R.keepReplies) close(bb);
         if (bb.kind === 'thought' && bb.dwell > 0.4) close(bb);
       }

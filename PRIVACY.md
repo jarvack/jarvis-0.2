@@ -26,6 +26,12 @@ key) receives:
 **GitHub** is used to check for and download updates, and to download a skill when you ask Jarvis to install one
 (the link you gave, or the page it found for it).
 
+**StudentVUE** and **Canvas**, only if you link them, receive your sign-in at the address you typed, to read your
+grades and homework. They're kept on your computer. The AI gets them only when you ask it something about school.
+
+**The World view**, only if you download it, fetches public map, flight, ship, weather and camera data from the sources
+it lists, and so shows them the places you look at.
+
 **Hugging Face** is used once, on Windows and Linux, to download the speech model.
 
 **Wikipedia** is used to fetch photos for photo cards, and websites' `favicon.ico` is fetched for source cards.

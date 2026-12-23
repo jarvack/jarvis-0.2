@@ -1,6 +1,11 @@
 // Things done the moment they're said, without asking the AI first: windows ("minimize Opera GX", "put Discord on the
-// left"), the dashboard, and stop. Only whole, plain commands count; anything longer goes to the AI as usual, and so
+// left"), the dashboard, music and volume (music.mjs), modes (modes.mjs), the world view (world.mjs), what's under the
+// mouse, and stop. Only whole, plain commands count; anything longer goes to the AI as usual, and so
 // does a window command when no such window is open.
+import { modeCommand } from './modes.mjs';
+import { musicCommand } from './music.mjs';
+import { worldCommand } from './world.mjs';
+
 const clean = (t) => String(t ?? '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' .+-]+/gu, ' ').replace(/\.(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
 const FRONT = /^(?:(?:hey|ok|okay|yo|alright|so|um|uh)\s+)*(?:jarvis\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:just\s+)?(?:go ahead and\s+)?/;
 const BACK = /(?:\s+(?:please|for me|now|right now|real quick|quickly|sir|jarvis|thanks|thank you))+$/;
@@ -36,12 +41,17 @@ function apps(text) {
 }
 
 // Its own tabs, by what people call them.
-export const TABS = { home: 'home', main: 'home', calendar: 'calendar', schedule: 'calendar', lists: 'lists', list: 'lists', reminders: 'lists', 'to do list': 'lists', email: 'mail', emails: 'mail', mail: 'mail', inbox: 'mail', routines: 'routines', routine: 'routines', globe: 'globe', earth: 'globe', world: 'globe', 'solar system': 'solar', planets: 'solar', space: 'solar', elements: 'elements', 'periodic table': 'elements', element: 'elements', compounds: 'elements', molecules: 'elements', map: 'map', 'town map': 'map', costs: 'costs', cost: 'costs', spending: 'costs', settings: 'settings' };
+export const TABS = { home: 'home', main: 'home', calendar: 'calendar', schedule: 'calendar', lists: 'lists', list: 'lists', reminders: 'lists', 'to do list': 'lists', email: 'mail', emails: 'mail', mail: 'mail', inbox: 'mail', routines: 'routines', routine: 'routines', globe: 'globe', earth: 'globe', world: 'globe', 'solar system': 'solar', planets: 'solar', space: 'solar', elements: 'elements', 'periodic table': 'elements', element: 'elements', compounds: 'elements', molecules: 'elements', map: 'map', 'town map': 'map', "god's eye view": 'world', "god's eye": 'world', 'gods eye view': 'world', 'gods eye': 'world', 'world view': 'world', satellite: 'world',
+  school: 'school', grades: 'school', grade: 'school', 'report card': 'school', classes: 'school', homework: 'school', assignments: 'school', canvas: 'school', 'to do': 'lists', costs: 'costs', cost: 'costs', spending: 'costs', settings: 'settings' };
+
+// "Explain this": what the mouse is on. "That" is left out: it's usually the last thing talked about.
+const POINTED = /^(?:(?:explain|describe|define|translate|summari[sz]e|solve|check) this(?: (?:thing|button|part|word|sentence|paragraph|question|problem|equation|error|message|picture|image|graph|chart|setting|icon|page|here|to me|for me|in simple terms|simply)){0,2}|what(?:'s| is) this(?: (?:thing|button|word|error|icon|setting|symbol|graph|here))?(?: (?:here|do|for|mean))?|what does this(?: (?:button|word|error|icon|setting|symbol|sentence|thing))? (?:do|mean|say)|(?:read|help me with) this(?: (?:to me|out loud|question|problem|one))?|what am i (?:pointing at|looking at|hovering over)|what(?:'s| is) under (?:my|the) (?:mouse|cursor|pointer))$/;
 
 /** What was said → { do: 'window', action, apps } | { do: 'dashboard', … } | { do: 'stop' } | { do: 'brief' }, or null. */
 export function quickCommand(text) {
   const t = plain(text);
   if (!t || t.length > 90) return null;
+  if (POINTED.test(t)) return { do: 'point' };
   if (/^(?:stop|stop talking|be quiet|quiet|shut up|hush|enough|that's enough|never ?mind|cancel|silence)$/.test(t)) return { do: 'stop' };
   if (/^(?:(?:give me|read me|do|what's) )?(?:my |the )?(?:morning |daily )?(?:briefing|brief)$|^brief me$|^catch me up$/.test(t)) return { do: 'brief' };
   if (/^(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all|all (?:the |my )?windows|every window)|hide everything|clear (?:the |my )?(?:screen|desktop))$/.test(t)) return { do: 'window', action: 'minimize_all', apps: [''] };
@@ -52,6 +62,8 @@ export function quickCommand(text) {
   if (/^(?:close|hide|exit|leave|quit|minimi[sz]e|shut) (?:the |your |my )?dashboard$/.test(t)) return { do: 'dashboard', on: false };
   m = /^(?:open|show(?: me)?|bring up|pull up|go to|switch to)(?: up)? (?:the |my )?(.+?)(?: (?:tab|page|panel|view))?(?: on (?:the |my )?dashboard)?$/.exec(t);
   if (m && Object.hasOwn(TABS, m[1])) return { do: 'dashboard', on: true, tab: TABS[m[1]] };
+  const more = modeCommand(t) ?? musicCommand(t) ?? worldCommand(t);
+  if (more) return more;
   // Windows
   m = MONITOR.exec(t);
   if (m) { const a = apps(m[1]); return a ? { do: 'window', action: 'other_monitor', apps: a } : null; }

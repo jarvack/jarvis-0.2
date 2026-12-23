@@ -13,6 +13,9 @@
 //   roamies-hands ocr-find <target> <text> [all]
 //   roamies-hands refine '[[x,y,w,h],…]' [window:<id>]
 //   roamies-hands window <action> [target]     minimize, maximize, restore, close, focus, left, right, other_monitor… (manage.rs)
+//   roamies-hands media <word> [app] [wait]   status, play, pause, toggle, next, previous (media.rs)
+//   roamies-hands volume <word> [app]         get, mute, unmute, 40, +10, -10 (media.rs)
+//   roamies-hands under <out.jpg>             what the mouse is resting on, with a picture around it (under.rs)
 //   roamies-hands act <json>                   {"app":"Notepad","steps":[{"do":"fill","field":"Text editor","text":"hi"}]}
 //   roamies-hands --self-test                  the logic checks (no windows needed)
 //   roamies-hands --smoke                      a real run against Notepad (CI)
@@ -24,6 +27,7 @@
 
 mod logic;
 mod place;
+mod sound;
 
 #[cfg(test)]
 mod act_test;
@@ -35,11 +39,15 @@ mod capture;
 #[cfg(windows)]
 mod manage;
 #[cfg(windows)]
+mod media;
+#[cfg(windows)]
 mod ocr;
 #[cfg(windows)]
 mod select;
 #[cfg(windows)]
 mod uia;
+#[cfg(windows)]
+mod under;
 #[cfg(windows)]
 mod win;
 
@@ -132,6 +140,24 @@ fn windows_main(cmd: &str, args: &[String]) -> ! {
         "window" => {
             let Some(what) = arg(1) else { fail("usage: window <action> [front|app:<name>|window:<id>]") };
             match manage::run(what, arg(2).unwrap_or("front")) {
+                Ok(v) => out(v),
+                Err(e) => fail(&e),
+            }
+        }
+        "media" => {
+            let app = arg(2).filter(|a| !a.is_empty());
+            match media::media(arg(1).unwrap_or("status"), app, arg(3).and_then(|n| n.parse().ok()).unwrap_or(0).min(30)) {
+                Ok(v) => out(v),
+                Err(e) => fail(&e),
+            }
+        }
+        "volume" => match media::volume(arg(1).unwrap_or("get"), arg(2).filter(|a| !a.is_empty())) {
+            Ok(v) => out(v),
+            Err(e) => fail(&e),
+        },
+        "under" => {
+            let Some(file) = arg(1) else { fail("usage: under <out>") };
+            match under::run(file) {
                 Ok(v) => out(v),
                 Err(e) => fail(&e),
             }
@@ -333,6 +359,16 @@ mod smoke {
             let shown = hands(&["windows"])["windows"].as_array().is_some_and(|l| l.iter().any(|w| w["id"].as_i64() == Some(id)));
             check(&format!("window {what}"), r["ok"] == json!(true) && shown != gone, r.to_string());
         }
+
+        // A build machine has no speakers, so only that they answer in words.
+        for a in [&["media", "status"][..], &["volume", "get"]] {
+            let r = hands(a);
+            check(&a.join(" "), r["ok"].is_boolean(), r.to_string());
+        }
+        let near = std::env::temp_dir().join(format!("roamies-under-{}.jpg", std::process::id())).to_string_lossy().to_string();
+        let r = hands(&["under", &near]);
+        check("under the pointer", r["ok"] == json!(true), r.to_string());
+        let _ = std::fs::remove_file(&near);
 
         let file = std::env::temp_dir().join(format!("roamies-smoke-{}.jpg", std::process::id()));
         let file_s = file.to_string_lossy().to_string();

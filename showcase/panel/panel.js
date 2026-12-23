@@ -979,6 +979,7 @@
         local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
       group('On screen', 'How long my replies stay up.', null,
         toggle('Keep replies up', state.keepReplies ? 'Click a reply or press Esc to hide it.' : 'Replies fade after a short delay.', state.keepReplies, () => act('keepreplies'), 'keepreplies'),
+        state.keepReplies ? null : slide({ label: 'How long they stay', key: 'replyTime', value: state.replyTime ?? 2, min: 0.5, max: 6, step: 0.25, words: (n) => (n < 1 ? 'Brief' : n <= 1.5 ? 'Short' : n <= 2.5 ? 'Normal' : n <= 4 ? 'Long' : 'Very long'), hint: 'Longer replies always stay longer.' }),
         toggle('Dashboard', state.dashOpen ? 'It’s open. F11 switches full screen, Esc leaves it.' : 'Calendar, email, lists, routines, globe and more.', state.dashOpen, () => act('dashboard'), 'dashboard')),
     ];
   }
@@ -1224,8 +1225,12 @@
     }
     return ken;
   }
+  // The full Borman Industries name (dashboard/logo.js, shapes of our own).
+  const wordmark = el('div', { className: 'wordmark' });
+  import('../dashboard/logo.js').then((m) => { wordmark.innerHTML = m.wordSVG(); }).catch(() => {});
   function aboutPage() {
     return [
+      wordmark,
       group('Help', null, null,
         el('div', { className: 'links' },
           link('Setup guide', () => act('setup', true), { k: 'setup' }))),

@@ -30,6 +30,12 @@ pub fn place(kind: &str, area: Box4, now: Box4) -> Option<Box4> {
     }
 }
 
+/// The part of a monitor to show around a point: about a third of it, kept inside.
+pub fn around(p: (i32, i32), m: Box4) -> Box4 {
+    let (w, h) = ((m.w * 2 / 5).clamp(900.min(m.w), 1600.min(m.w)), (m.h * 9 / 20).clamp(560.min(m.h), 1000.min(m.h)));
+    Box4 { x: (p.0 - w / 2).clamp(m.x, m.x + m.w - w), y: (p.1 - h / 2).clamp(m.y, m.y + m.h - h), w, h }
+}
+
 /// The same spot on another monitor: its share of the old work area, kept inside the new one.
 pub fn carry(now: Box4, from: Box4, to: Box4) -> Box4 {
     let part = |v: i32, a: i32, b: i32| ((v as f64) * (b as f64) / (a.max(1) as f64)).round() as i32;
@@ -98,5 +104,18 @@ mod tests {
         assert_eq!(action("Minimise"), Some("minimize"));
         assert_eq!(action("top left"), Some("top_left"));
         assert_eq!(action("explode"), None);
+    }
+
+    #[test]
+    fn a_picture_stays_on_the_monitor() {
+        let m = Box4 { x: -1920, y: 0, w: 1920, h: 1080 };
+        let mid = around((-960, 540), m);
+        assert_eq!((mid.w, mid.h), (900, 560));
+        assert_eq!((mid.x, mid.y), (-1410, 260));
+        assert_eq!((around((-1919, 2), m).x, around((-1919, 2), m).y), (-1920, 0));
+        let end = around((-1, 1079), m);
+        assert_eq!((end.x + end.w, end.y + end.h), (0, 1080));
+        let small = Box4 { x: 0, y: 0, w: 640, h: 480 };
+        assert_eq!(around((10, 10), small), small);
     }
 }

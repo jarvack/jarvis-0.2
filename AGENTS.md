@@ -40,6 +40,8 @@ install, and a published release with `latest.json`, versioned 0.2.<run number>.
 
 ## This fork (Jarvis)
 
+- `showcase/world`: God's Eye View for the World tab. `upstream.json` pins the commit; `pack.mjs` builds it, `server.mjs` runs it, `publish.mjs` puts it on its own release. To update it, change the commit and push. The app takes only the file whose SHA-256 the build wrote (`sidecar/world.json`, never committed).
+- School is `sidecar/grades.mjs` (the sums, tested), `studentvue.mjs`, `canvas.mjs` and `school.mjs`. Both services are read only and stay so. Music is `music.mjs` with `hands-win/src/media.rs`; modes are `modes.mjs`.
 - `showcase/dashboard`: the dashboard window. `app.js` (tabs), `scenes.js` (3D), `map.js`, `logo.js`. It only draws; the
   sidecar sends `{type:'dash'}` state and checks every action in `onDash` (sidekick.mjs). `dash.mjs` lists the settings.
 - `sidecar/quick.mjs` (commands done without the AI), `routines.mjs`, `lists.mjs`, `calendar.mjs`, `mail.mjs`,

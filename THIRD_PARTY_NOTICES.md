@@ -21,6 +21,8 @@ Jarvis is a modified version of [Roamies](https://github.com/KenKaiii/Roamies) b
 | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org), [OpenStreetMap](https://www.openstreetmap.org/copyright) | map tiles, fetched when the map is open | ODbL data; credited on the map |
 | [world-atlas](https://github.com/topojson/world-atlas) 2.0.2 (Natural Earth) | the globe's outlines | ISC; data public domain |
 | [mendeleev](https://github.com/lmmentel/mendeleev), [RDKit](https://www.rdkit.org) | worked out the element figures and molecule shapes in `showcase/dashboard/data/` | MIT; BSD-3-Clause |
+| [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) 0.4.0 by Bilawal Sidhu, with CesiumJS and its other parts | the World tab: built unmodified by `showcase/world/pack.mjs`, downloaded when asked for, with its own license, notices and data sources inside | MIT; CesiumJS Apache-2.0 |
+| [connect](https://github.com/senchalabs/connect) 3.7.0 | serves it on this PC | MIT |
 | [Open-Meteo](https://open-meteo.com) | weather and town lookup | CC BY 4.0 data |
 | [ImapFlow](https://imapflow.com) 2.12.2 | reads the inbox | MIT |
 | [ical.js](https://github.com/kewisch/ical.js) 2.2.1 | reads calendar links | MPL-2.0 |

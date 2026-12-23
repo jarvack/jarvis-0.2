@@ -27,11 +27,12 @@ export function briefNote({ on, lastDay, byVoice, now = Date.now(), todoist = fa
 }
 
 /** What the briefing has to go on besides reminders: weather, today's calendar and the mail that matters. */
-export function briefFacts({ weather = '', events = [], mail = [], mailOn = false, time = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) } = {}) {
+export function briefFacts({ weather = '', events = [], mail = [], mailOn = false, school = '', time = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) } = {}) {
   const parts = [];
   if (weather) parts.push(`Weather: ${weather}.`);
   parts.push(events.length ? `Calendar today: ${events.slice(0, 12).map((e) => `${e.allDay ? 'all day' : time(e.start)} ${e.title}${e.place ? ` at ${e.place}` : ''}`).join('; ')}.` : 'Calendar today: nothing.');
   if (mailOn) parts.push(mail.length ? `Unread email that matters: ${mail.map((m) => `from ${m.from}: ${m.why || m.subject}`).join('; ')}.` : 'No unread email that needs them.');
+  if (school) parts.push(school);
   return parts.join(' ').replace(/[<>]/g, '');
 }
 /** The same briefing when they ask for it at any time. */

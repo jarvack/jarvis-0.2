@@ -19,6 +19,7 @@
     </header>
 
     <section class="step" id="step-welcome" data-name="Welcome" aria-labelledby="h-0">
+      <div class="wordmark" id="wordmark" aria-hidden="true"></div>
       <h1 id="h-0">Hi, I'm Jarvis.</h1>
       <p class="lead">I live on your screen, help with your work and keep you on track. Setup takes about a minute.</p>
       <div class="px keyrow">
@@ -234,5 +235,6 @@
 <script src="../roamies/people.js"></script>
 <script src="../roamies/10-dither.js"></script>
 <script src="onboarding.js"></script>
+<script type="module">import { wordSVG } from '../dashboard/logo.js'; document.getElementById('wordmark').innerHTML = wordSVG();</script>
 </body>
 </html>

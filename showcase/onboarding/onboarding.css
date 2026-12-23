@@ -452,3 +452,7 @@ input:focus-visible { outline: none; }
   .step, .mb-me, .summon.recording .caps, .led.busy { animation: none; }
   .px, .px::before, .link, .switch::after, .quip, .quip-tail, .progress li, .dl i, .pen-keys .cap { transition: none; }
 }
+
+/* Borman Industries, over the welcome. */
+.wordmark { color: #eaf7ff; margin-bottom: 22px; }
+.wordmark svg { width: min(280px, 60%); height: auto; display: block; }

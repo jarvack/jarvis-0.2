@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="dash.css">
 </head>
 <body class="fx">
-<div class="backdrop" aria-hidden="true"><i></i></div>
+<div class="backdrop" aria-hidden="true"><i></i><div class="crest" id="crest"></div></div>
 <header class="bar">
   <div class="brand" id="brand"></div>
   <nav id="tabs" role="tablist" aria-label="Dashboard"></nav>
   <div class="bar-end">
+    <button class="chip mode" id="mode" title="Turn it off" hidden></button>
     <button class="chip" id="update" hidden></button>
     <time id="clock"></time>
     <div class="win"><button id="w-min" aria-label="Minimise"></button><button id="w-full" aria-label="Switch full screen"></button><button id="w-close" aria-label="Close the dashboard"></button></div>
   </div>
 </header>
+<nav class="subs" id="subs" aria-label="In this section" hidden></nav>
 <main id="main"></main>
 <footer class="dock">
   <button class="talk" id="talk" aria-label="Talk to Jarvis"><canvas id="wave" aria-hidden="true"></canvas><span id="talk-label">Talk</span></button>

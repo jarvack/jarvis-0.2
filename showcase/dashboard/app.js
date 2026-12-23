@@ -1,6 +1,8 @@
 // The dashboard: draws what the app core sends (sidecar/sidekick.mjs dashState) and sends back what's pressed. Text from
 // mail, calendars and Jarvis only ever goes in as text, never as markup.
-import { logoSVG, markSVG } from './logo.js';
+import { markSVG, wordSVG } from './logo.js';
+import { schoolView } from './school.js';
+import { worldView } from './world.js';
 
 const invoke = window.__TAURI__?.core?.invoke ?? (async () => {});
 const tell = (what, more = {}) => invoke('sidecar_send', { msg: { type: 'dash', do: what, ...more } }).catch(() => {});
@@ -23,11 +25,15 @@ const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', min
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const money = (n) => (n > 0 && n < 0.01 ? '<1¢' : `$${(n ?? 0).toFixed(2)}`);
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+const since = (ms) => (Date.now() - ms < 60_000 ? 'just now' : `${ago(ms)} ago`);
 const HUES = ['#6fdcff', '#ffc46b', '#7ff0b8', '#b7a4ff', '#ff9d94', '#8fb8ff', '#e9e27a'];
 const hueOf = (source) => (source === 'Jarvis' ? HUES[0] : HUES[1 + Math.max(0, (state?.feeds ?? []).findIndex((f) => f.name === source)) % 6]);
 
 let state = null, tab = 'home', scenes = null, noGL = false;
-const TABS = [['home', 'Home'], ['calendar', 'Calendar'], ['lists', 'Lists'], ['mail', 'Email'], ['routines', 'Routines'], ['globe', 'Globe'], ['solar', 'Solar system'], ['elements', 'Elements'], ['map', 'Map'], ['costs', 'Costs'], ['settings', 'Settings']];
+// Tabs as people see them, each with the views in it. A group with more than one shows them in a second row.
+const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['settings', 'Settings', ['settings', 'costs']]];
+const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'Countries', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs' };
+const groupOf = (id) => GROUPS.find(([, , v]) => v.includes(id)), lastIn = {};
 const views = {}; // id → { root, update(state), enter(arg), leave() }
 const json = {}; const data = (name) => (json[name] ??= fetch(`data/${name}.json`).then((r) => r.json()));
 async function threeD(el) {
@@ -82,10 +88,10 @@ const mailRow = (m, short = false) => h(`div.item${m.unread ? '' : '.read'}`, h(
 
 // ---------- home ----------
 views.home = (() => {
-  const wx = h('section.read'), day = h('section.read'), mail = h('section.read'), todo = h('section.read'), stage = h('div.stage', { 'aria-hidden': 'true' });
-  const more = (label, to) => h('button', { onclick: () => go(to) }, label); let orb = null;
+  const wx = h('section.read'), day = h('section.read'), mail = h('section.read'), todo = h('section.read'), school = h('section.read'), music = h('section.read'), stage = h('div.stage', { 'aria-hidden': 'true' });
+  const more = (label, to) => h('button', { onclick: () => go(to) }, label); let orb = null; const picks = h('div.row.wrap');
   return {
-    root: h('div.view.home', stage, h('div.side.l', wx, day), h('div.mid', said), h('div.side.r', mail, todo)),
+    root: h('div.view.home', stage, h('div.side.l', wx, day, music), h('div.mid', said), h('div.side.r', mail, school, todo)),
     async enter() { const s = await threeD(stage); if (!s || tab !== 'home') return; orb ??= s.core(stage); stageShow(s, orb, stage); },
     tick() { orb?.set(mode(), loud()); },
     update(s) {
@@ -95,6 +101,11 @@ views.home = (() => {
       fill(day, h('h2', 'Today', more('Calendar', 'calendar')), ev.length ? ev.slice(0, 6).map(eventRow) : [h('p.empty', next.length ? 'Nothing left today. Next up:' : 'Nothing on the calendar.'), next.map((e) => h('div.item', h('span.t', new Date(e.start).toLocaleDateString([], { weekday: 'short', day: 'numeric' })), h('span.what', e.title), h('span.t', e.allDay ? '' : clock(e.start))))]);
       const top = s.mail.items.filter((m) => m.unread && m.level >= 2).sort((a, b) => b.level - a.level || b.at - a.at);
       fill(mail, h('h2', 'Needs you', more('Email', 'mail')), !s.mail.on ? h('p.empty', ['Link your inbox and only what matters shows up here. ', h('button.btn.quiet', { onclick: () => go('settings') }, 'Link it')]) : s.mail.error ? h('p.err', s.mail.error) : top.length ? top.slice(0, 5).map((m) => mailRow(m, true)) : h('p.empty', s.mail.at ? 'Inbox is quiet.' : 'Reading your inbox…'));
+      const due = s.school.work.filter((w) => !w.done && (w.missing || (w.due > Date.now() && w.due < Date.now() + 4 * 864e5))).slice(0, 3), low = [...s.school.courses].filter((c) => c.pct != null).sort((a, b) => a.pct - b.pct);
+      school.hidden = !s.school.courses.length && !s.school.canvas;
+      fill(school, h('h2', 'School', more('School', 'school')), low.length ? h('div.marks', low.slice(0, 7).reverse().map((c) => h('button', { title: `${c.name}: ${c.pct}%`, onclick: () => go('school') }, h('b', c.letter), h('small', c.name)))) : null, due.map((w) => h('div.item.two-col', h('span.what', w.name, h('small', w.course)), h(`span.t${w.missing ? '.late' : ''}`, w.missing ? 'missing' : new Date(w.due).toLocaleDateString([], { weekday: 'short' })))), !due.length && s.school.canvas ? h('p.empty', 'Nothing due in the next few days.') : null);
+      music.hidden = !s.windows; if (!music.firstChild) fill(music, h('h2', 'Music', more('Saved music', 'routines')), h('div.row.keys', press('Back', () => tell('music', { word: 'previous' })), press('Play or pause', () => tell('music', { word: 'toggle' }), 'solid'), press('Next', () => tell('music', { word: 'next' })), h('span.grow'), press('−', () => tell('music', { word: 'volume', level: '-10' }), 'quiet'), press('+', () => tell('music', { word: 'volume', level: '+10' }), 'quiet')), picks);
+      fill(picks, s.music.slice(0, 5).map((m) => press(m.name, () => { tell('music', { word: 'play', target: m.name }); toast(`Putting on ${m.name}…`); }, 'quiet')));
       const r = [...s.today, ...s.later.filter((x) => !x.done)]; fill(todo, h('h2', 'Reminders', more('Lists', 'lists')), r.length ? r.slice(0, 7).map(remind) : h('p.empty', 'All clear. Say “remind me to…” any time.'));
     },
   };
@@ -140,7 +151,7 @@ views.mail = (() => {
   const list = h('div.mail'), meta = h('span.num'); let all = false;
   const seg = h('div.seg', [['Matters', false], ['Everything', true]].map(([t, v]) => h('button', { 'aria-pressed': String(v === all), onclick: () => { all = v; [...seg.children].forEach((b, i) => b.setAttribute('aria-pressed', String(!!i === all))); update(state); } }, t)));
   function update(s) {
-    const m = s.mail; meta.textContent = m.on ? (m.busy ? 'Reading…' : m.at ? `${m.email}, checked ${ago(m.at)} ago` : m.email) : '';
+    const m = s.mail; meta.textContent = m.on ? (m.busy ? 'Reading…' : m.at ? `${m.email}, checked ${since(m.at)}` : m.email) : '';
     const l = [...m.items].filter((x) => all || x.level >= 2).sort((a, b) => (all ? b.at - a.at : Number(b.unread) - Number(a.unread) || b.level - a.level || b.at - a.at));
     fill(list, m.error ? h('p.err', m.error) : null, !m.on ? h('p.empty', 'No inbox linked yet. ', press('Link one', () => go('settings'), 'quiet')) : l.length ? l.map((x) => mailRow(x)) : h('p.empty', m.at ? 'Nothing here that needs you.' : 'Reading your inbox…'));
   }
@@ -149,21 +160,26 @@ views.mail = (() => {
 
 // ---------- routines ----------
 views.routines = (() => {
-  const boards = h('div.boards'), edit = h('div'), run = new Map(); let draft = null;
-  const KINDS = [['open', 'Open'], ['window', 'Window'], ['say', 'Say'], ['wait', 'Wait'], ['dashboard', 'Dashboard'], ['ask', 'Ask Jarvis']], ACTS = [['left', 'Left half'], ['right', 'Right half'], ['maximize', 'Maximize'], ['minimize', 'Minimize'], ['close', 'Close'], ['focus', 'Bring to front'], ['other_monitor', 'Other monitor'], ['top_left', 'Top left'], ['top_right', 'Top right'], ['bottom_left', 'Bottom left'], ['bottom_right', 'Bottom right'], ['center', 'Center'], ['pin', 'Keep on top'], ['minimize_all', 'Minimize everything']];
+  const boards = h('div.boards'), edit = h('div'), modeBox = h('div.modes'), tunes = h('div.panel'), run = new Map(); let draft = null;
+  const KINDS = [['open', 'Open'], ['window', 'Window'], ['music', 'Music'], ['say', 'Say'], ['wait', 'Wait'], ['dashboard', 'Dashboard'], ['mode', 'Mode'], ['ask', 'Ask Jarvis']], ACTS = [['left', 'Left half'], ['right', 'Right half'], ['maximize', 'Maximize'], ['minimize', 'Minimize'], ['close', 'Close'], ['focus', 'Bring to front'], ['other_monitor', 'Other monitor'], ['top_left', 'Top left'], ['top_right', 'Top right'], ['bottom_left', 'Bottom left'], ['bottom_right', 'Bottom right'], ['center', 'Center'], ['pin', 'Keep on top'], ['minimize_all', 'Minimize everything']];
   const sel = (opts, v, fn, label) => h('select', { 'aria-label': label, onchange: (e) => fn(e.target.value) }, opts.map(([id, t]) => h('option', { value: id, selected: id === v }, t)));
   const box = (s, k, ph) => h('input', { type: 'text', value: s[k] ?? '', placeholder: ph, 'aria-label': ph, oninput: (e) => { s[k] = e.target.value; } });
-  const body = (s) => (s.do === 'open' ? box(s, 'target', 'App, website or file') : s.do === 'window' ? h('div.two', sel(ACTS, s.action ??= 'left', (v) => { s.action = v; }, 'What to do'), box(s, 'app', 'App name')) : s.do === 'say' ? box(s, 'text', 'What he says') : s.do === 'ask' ? box(s, 'text', 'What to ask him') : s.do === 'wait' ? h('input', { type: 'number', min: 1, max: 120, value: s.seconds ??= 3, 'aria-label': 'Seconds', oninput: (e) => { s.seconds = Number(e.target.value); } }) : sel([['on', 'Open it'], ['off', 'Close it']], s.on === false ? 'off' : 'on', (v) => { s.on = v === 'on'; }, 'Dashboard'));
+  const songs = (s) => { const slot = h('div'), draw = () => fill(slot, s.action === 'volume' ? h('input', { type: 'number', min: 0, max: 100, value: s.level ??= 40, 'aria-label': 'Volume, 0 to 100', oninput: (e) => { s.level = Number(e.target.value); } }) : s.action === 'play' ? box(s, 'target', 'Saved name or link (empty: carry on)') : null); s.action ??= 'play'; draw(); return h('div.two', sel([['play', 'Play'], ['volume', 'Set volume'], ['next', 'Next song'], ['pause', 'Pause']], s.action, (v) => { s.action = v; draw(); }, 'What to do'), slot); };
+  const body = (s) => (s.do === 'music' ? songs(s) : s.do === 'mode' ? sel([['study', 'Study'], ['game', 'Game'], ['quiet', 'Quiet'], ['off', 'None']], s.mode ??= 'study', (v) => { s.mode = v; }, 'Mode') : s.do === 'open' ? box(s, 'target', 'App, website or file') : s.do === 'window' ? h('div.two', sel(ACTS, s.action ??= 'left', (v) => { s.action = v; }, 'What to do'), box(s, 'app', 'App name')) : s.do === 'say' ? box(s, 'text', 'What he says') : s.do === 'ask' ? box(s, 'text', 'What to ask him') : s.do === 'wait' ? h('input', { type: 'number', min: 1, max: 120, value: s.seconds ??= 3, 'aria-label': 'Seconds', oninput: (e) => { s.seconds = Number(e.target.value); } }) : sel([['on', 'Open it'], ['off', 'Close it']], s.on === false ? 'off' : 'on', (v) => { s.on = v === 'on'; }, 'Dashboard'));
   function editor() {
     if (!draft) return fill(edit); const steps = h('div.steps'), name = h('input', { type: 'text', value: draft.name, placeholder: 'Daddy’s home', maxLength: 60, oninput: (e) => { draft.name = e.target.value; } }), say = h('input', { type: 'text', value: draft.phrases.join(', '), placeholder: 'daddy’s home, I’m home', maxLength: 400, oninput: (e) => { draft.phrases = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); } });
     const draw = () => fill(steps, draft.steps.map((s, i) => h('div.step', h('span.n', i + 1), sel(KINDS, s.do, (v) => { draft.steps[i] = { do: v }; draw(); }, `Step ${i + 1}`), body(s), h('div.row', { style: { gap: '0' } }, h('button.btn.quiet', { 'aria-label': 'Move up', disabled: !i, onclick: () => { draft.steps.splice(i - 1, 0, draft.steps.splice(i, 1)[0]); draw(); } }, '↑'), h('button.btn.quiet.bad', { onclick: () => { draft.steps.splice(i, 1); draw(); } }, 'Remove'))))); draw();
     fill(edit, h('div.panel', { style: { 'margin-bottom': '18px' } }, h('div.head', h('h2', draft.id ? `Edit ${draft.name}` : 'New routine')), h('div.row.wrap', h('div.grow', field('Name', name)), h('div.grow', field('What you say (commas between)', say))), steps, h('div.row', press('Add a step', () => { draft.steps.push({ do: 'open' }); draw(); }), h('span.grow'), press('Cancel', () => { draft = null; editor(); }, 'quiet'), press('Save', () => { tell('routine_save', { ...draft }); draft = null; editor(); }, 'solid')))); name.focus();
   }
   const start = (r) => { draft = r ? { id: r.id, name: r.name, phrases: [...r.phrases], steps: structuredClone(r.steps), enabled: r.enabled } : { name: '', phrases: [], steps: [{ do: 'open' }] }; editor(); edit.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const mName = h('input', { type: 'text', placeholder: 'gym', maxLength: 60, 'aria-label': 'Name to say' }), mLink = h('input', { type: 'text', placeholder: 'Spotify or YouTube link', maxLength: 500, 'aria-label': 'Link' }), mList = h('div');
+  tunes.append(h('div.head', h('h2', 'Saved music')), mList, h('form.add', { onsubmit: (e) => { e.preventDefault(); if (!mName.value.trim() || !mLink.value.trim()) return toast('It needs a name and a link.', true); tell('music_save', { name: mName.value, link: mLink.value }); mName.value = mLink.value = ''; } }, h('div', { style: { width: '32%' } }, mName), mLink, h('button.btn', { type: 'submit' }, 'Save')), h('p.hint', { style: { 'margin-top': '10px' } }, 'Then “play gym”, or a Music step in a routine. In Spotify: Share, Copy link. “Pause”, “next song” and “turn it down” work any time.'));
   function update(s) {
-    fill(boards, s.routines.map((r) => { const st = run.get(r.id) ?? {}; return h('div.panel', { style: { opacity: r.enabled === false ? '.6' : '1' } }, h('div.head', h('h2', r.name), toggle(`${r.name} on`, r.enabled !== false, (v) => tell('routine_on', { id: r.id, on: v }))), h('p.hint', `“${r.phrases.join('” or “')}”`), h('ol.seq', { style: { 'padding-left': '0', 'list-style': 'none' } }, r.text.map((t, i) => h(`li${st[i] ? `.${st[i]}` : ''}`, t))), h('div.row', press('Run', () => tell('routine_run', { id: r.id }), 'solid'), press('Edit', () => start(r), 'quiet'), sure('Delete', () => tell('routine_delete', { id: r.id })), h('span.grow'), h('span.num', r.runs ? `run ${r.runs}×` : ''))); }), h('div.panel', h('div.head', h('h2', 'Make one')), h('p.hint', 'One phrase, any number of steps, no waiting on the AI. Build it here, or say “when I say daddy’s home, open Spotify and Opera GX side by side and welcome me back”.'), h('div', { style: { 'margin-top': '14px' } }, press('New routine', () => start(null)))));
+    fill(mList, s.music.map((m) => h('div.item.two-col', h('span.what', m.name, h('small', m.link.replace(/^spotify:(\w+):.*/, 'Spotify $1').replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 48))), h('span.row', press('Play', () => tell('music', { word: 'play', target: m.name }), 'quiet'), sure('Remove', () => tell('music_remove', { id: m.id }))))));
+    if (!modeBox.contains(document.activeElement) || document.activeElement.tagName !== 'SELECT') fill(modeBox, s.modes.map((m) => h(`div.panel${s.mode === m.id ? '.lit' : ''}`, h('div.head', h('h2', `${m.name} mode`), toggle(`${m.name} mode`, s.mode === m.id, (v) => tell('mode', { mode: v ? m.id : null }))), h('p.hint', m.about), h('div', { style: { 'margin-top': '10px' } }, field('Also runs', sel([['', 'Nothing else'], ...s.routines.map((r) => [r.id, r.name])], m.routine, (v) => tell('mode_routine', { mode: m.id, id: v }), `Routine for ${m.name} mode`))))));
+    fill(boards, tunes, s.routines.map((r) => { const st = run.get(r.id) ?? {}; return h('div.panel', { style: { opacity: r.enabled === false ? '.6' : '1' } }, h('div.head', h('h2', r.name), toggle(`${r.name} on`, r.enabled !== false, (v) => tell('routine_on', { id: r.id, on: v }))), h('p.hint', `“${r.phrases.join('” or “')}”`), h('ol.seq', { style: { 'padding-left': '0', 'list-style': 'none' } }, r.text.map((t, i) => h(`li${st[i] ? `.${st[i]}` : ''}`, t))), h('div.row', press('Run', () => tell('routine_run', { id: r.id }), 'solid'), press('Edit', () => start(r), 'quiet'), sure('Delete', () => tell('routine_delete', { id: r.id })), h('span.grow'), h('span.num', r.runs ? `run ${r.runs}×` : ''))); }), h('div.panel', h('div.head', h('h2', 'Make one')), h('p.hint', 'One phrase, any number of steps, no waiting on the AI. Build it here, or say “when I say daddy’s home, play my evening playlist, open Opera GX and welcome me back”.'), h('div', { style: { 'margin-top': '14px' } }, press('New routine', () => start(null)))));
   }
-  return { root: h('div.view.pages', edit, boards), update, ran(m) { if (m.on === true) run.set(m.id, {}); else if (m.step !== undefined) { const r = run.get(m.id) ?? {}; r[m.step] = m.state; run.set(m.id, r); } else if (m.on === false) setTimeout(() => { run.delete(m.id); if (state && tab === 'routines') update(state); }, 2600); if (state && tab === 'routines') update(state); } };
+  return { root: h('div.view.pages', modeBox, edit, boards), update, ran(m) { if (m.on === true) run.set(m.id, {}); else if (m.step !== undefined) { const r = run.get(m.id) ?? {}; r[m.step] = m.state; run.set(m.id, r); } else if (m.on === false) setTimeout(() => { run.delete(m.id); if (state && tab === 'routines') update(state); }, 2600); if (state && tab === 'routines') update(state); } };
 })();
 
 // ---------- globe, solar system ----------
@@ -239,6 +255,7 @@ views.settings = (() => {
   return { root: h('div.view.pages', h('div.set',
     panel('Your mic', h('div.opt.wide', h('div.meter', { role: 'img', 'aria-label': 'Live microphone level' }, h('i'), h('b')), h('small', 'Talk from across the room. The bar should pass the white mark when you speak and stay under it when you don’t.')), slide('gain', 'Boost', 0.5, 8, 0.25, (n) => `${Math.round(n * 100)}%`), slide('sensitivity', 'Sensitivity', 0, 100, 5, (n) => (n < 35 ? `${n}, ignores quiet sounds` : n > 65 ? `${n}, hears quiet voices` : `${n}, normal`)), slide('pauseEnds', 'Wait after I speak', 0.3, 30, 0.1, (n) => `${n.toFixed(1)} s`)),
     panel('Conversation', slide('bargeWords', 'What it takes to interrupt him', -1, 12, 1, barge, 'He listens for real words, not noise, and ignores his own voice.'), flip('liveVoice', 'Keep the conversation going', 'After “Hey Jarvis”, just keep talking. “Goodbye” ends it.'), flip('wakeWord', 'Listen for “Hey Jarvis”', 'The mic stays on. What it hears is checked on this PC, not sent anywhere.'), flip('morningBrief', 'Morning briefing', 'With the first thing you say each day: weather, schedule, email and what’s due.')),
+    panel('Messages', slide('replyTime', 'How long they stay', 0.5, 6, 0.25, (n) => (n < 1 ? 'Brief' : n <= 1.5 ? 'Short' : n <= 2.5 ? 'Normal' : n <= 4 ? 'Long' : 'Very long'), 'The bubble beside your mouse. Longer replies always stay longer. While this window is in front, replies only show here.')),
     panel('This display', flip('dashEffects', 'Glow, glass and depth', 'Turn off on a slow PC or while gaming. The 3D tabs still work, more simply.'), flip('dashFull', 'Open full screen', 'F11 switches any time.'), flip('dashStart', 'Open when Jarvis starts', 'Straight to Home.')),
     panel('Your town', townNow, h('form.row', { style: { 'margin-top': '10px' }, onsubmit: (e) => { e.preventDefault(); if (town.value.trim()) tell('place_set', { text: town.value }); town.value = ''; } }, h('div.grow', town), h('button.btn', { type: 'submit' }, 'Save')), h('p.hint', { style: { 'margin-top': '10px' } }, 'For the weather, the map and the globe. Kept on this PC.')),
     panel('Calendars', feeds, h('form', { style: { display: 'grid', gap: '10px', 'margin-top': '8px' }, onsubmit: (e) => { e.preventDefault(); if (!furl.value.trim()) return furl.focus(); tell('feed_add', { name: fname.value || 'Calendar', url: furl.value }); furl.value = fname.value = ''; toast('Fetching that calendar…'); } }, h('div.row', h('div', { style: { width: '34%' } }, field('Name', fname)), h('div.grow', field('Its private link', furl))), h('div.row', h('button.btn.solid', { type: 'submit' }, 'Link calendar'))), h('p.hint', { style: { 'margin-top': '10px' } }, 'Google: Settings, your calendar, Integrate calendar, “Secret address in iCal format”. Canvas: Calendar, then Calendar Feed at the bottom right. Read only.')),
@@ -246,30 +263,38 @@ views.settings = (() => {
     enter() { tell('meter', { on: true }); }, leave() { tell('meter', { on: false }); },
     update(s) {
       for (const [k, r, show] of slides) if (document.activeElement !== r || !r.matches(':active')) { r.value = s.settings[k]; show(); } for (const [k, b] of switches) b.setAttribute('aria-checked', String(!!s.settings[k]));
-      townNow.textContent = s.place ? s.place.name : 'Not set.'; fill(feeds, s.feeds.map((f) => h('div.item', h('i', { style: { width: '9px', height: '9px', background: hueOf(f.name), 'border-radius': '2px' } }), h('span.what', f.name, f.error ? h('span.err', ` ${f.error}`) : h('small', f.at ? `Updated ${ago(f.at)} ago` : 'Fetching…')), sure('Remove', () => tell('feed_remove', { id: f.id })))));
-      if (s.mail.on) fill(box, h('div.item', { style: { 'grid-template-columns': '1fr auto' } }, h('span.what', s.mail.email, s.mail.error ? h('small.err', s.mail.error) : h('small', s.mail.at ? `Checked ${ago(s.mail.at)} ago` : 'Checking…')), sure('Unlink', () => tell('mail_remove'))), sortRow(s)); else if (box.firstChild !== mailForm) fill(box, mailForm);
+      townNow.textContent = s.place ? s.place.name : 'Not set.'; fill(feeds, s.feeds.map((f) => h('div.item', h('i', { style: { width: '9px', height: '9px', background: hueOf(f.name), 'border-radius': '2px' } }), h('span.what', f.name, f.error ? h('span.err', ` ${f.error}`) : h('small', f.at ? `Updated ${since(f.at)}` : 'Fetching…')), sure('Remove', () => tell('feed_remove', { id: f.id })))));
+      if (s.mail.on) fill(box, h('div.item', { style: { 'grid-template-columns': '1fr auto' } }, h('span.what', s.mail.email, s.mail.error ? h('small.err', s.mail.error) : h('small', s.mail.at ? `Checked ${since(s.mail.at)}` : 'Checking…')), sure('Unlink', () => tell('mail_remove'))), sortRow(s)); else if (box.firstChild !== mailForm) fill(box, mailForm);
       const u = s.update; fill(up, h('div.item', { style: { 'grid-template-columns': '1fr auto' } }, h('span.what', `Version ${s.version}`, h('small', u.installing ? 'Installing…' : u.available ? `Version ${u.available} is ready` : u.checking ? 'Checking…' : u.result ? (u.result.ok ? 'Up to date' : u.result.error) : '')), press(u.available ? 'Update' : 'Check', () => tell('update'), u.available ? 'solid' : '')), press('Voice, model and other settings', () => tell('panel'), 'quiet'));
     } };
   function sortRow(s) { return h('div.opt', h('span', 'Let Claude sort it', h('small', 'Sends sender, subject and the first lines of new unread mail to Claude’s cheapest model. Off: simple rules on this PC.')), toggle('Let Claude sort it', s.settings.mailSort, (v) => tell('set', { key: 'mailSort', value: v }))); }
 })();
 
+// ---------- school, world ----------
+const kit = { h, fill, press, sure, field, toggle, tell, toast, ago: since, getState: () => state };
+views.school = schoolView(kit); views.world = worldView(kit);
+
 // ---------- the frame ----------
-$('brand').innerHTML = logoSVG(); $('maker').innerHTML = markSVG(); // our own shapes, not anything from outside
+// Our own shapes, not anything from outside.
+$('brand').innerHTML = wordSVG(); $('maker').innerHTML = markSVG(); $('crest').innerHTML = markSVG();
+$('mode').onclick = () => tell('mode', { mode: null });
 const X = { min: 'M2 7h10', full: 'M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9', close: 'M2.5 2.5l9 9M11.5 2.5l-9 9' };
 for (const [k, d] of Object.entries(X)) { $(`w-${k}`).innerHTML = `<svg viewBox="0 0 14 14"><path d="${d}"/></svg>`; }
 let full = true; const setFull = (on) => { full = on; invoke('dash_window', { what: on ? 'full' : 'window' }); };
 $('w-min').onclick = () => invoke('dash_window', { what: 'min' }); $('w-close').onclick = () => invoke('dash_window', { what: 'close' }); $('w-full').onclick = () => setFull(!full);
-const tabEls = Object.fromEntries(TABS.map(([id, t]) => [id, h('button', { role: 'tab', id: `t-${id}`, onclick: () => go(id) }, t)])); $('tabs').append(...Object.values(tabEls));
+const tabEls = Object.fromEntries(GROUPS.map(([id, t, v]) => [id, h('button', { role: 'tab', id: `t-${id}`, onclick: () => go(lastIn[id] ?? v[0]) }, t)])); $('tabs').append(...Object.values(tabEls));
+const subEls = Object.fromEntries(GROUPS.filter(([, , v]) => v.length > 1).flatMap(([, , v]) => v.map((id) => [id, h('button', { id: `s-${id}`, onclick: () => go(id) }, NAMES[id])])));
 function go(id, arg = null) {
   if (!views[id]) return; const old = views[tab]; if (tab !== id || !old.root.isConnected) { old.leave?.(); if (scenes) scenes.show(null); tab = id; const r = views[id].root; r.classList.remove('enter'); fill($('main'), r); void r.offsetWidth; r.classList.add('enter'); }
-  for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === id)); b.tabIndex = k === id ? 0 : -1; } tabEls[id].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  const [g, , v] = groupOf(id); lastIn[g] = id; for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === g)); b.tabIndex = k === g ? 0 : -1; } tabEls[g].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  const subs = $('subs'); subs.hidden = v.length < 2; fill(subs, v.length > 1 ? v.map((x) => { subEls[x].setAttribute('aria-pressed', String(x === id)); return subEls[x]; }) : null); document.body.dataset.tab = id;
   if (state) views[id].update?.(state); views[id].enter?.(arg);
 }
-$('tabs').addEventListener('keydown', (e) => { const i = TABS.findIndex(([t]) => t === tab), n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (n >= 0 && n < TABS.length) { go(TABS[n][0]); tabEls[TABS[n][0]].focus(); } });
+$('tabs').addEventListener('keydown', (e) => { const i = GROUPS.indexOf(groupOf(tab)), n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (n >= 0 && n < GROUPS.length) { tabEls[GROUPS[n][0]].click(); tabEls[GROUPS[n][0]].focus(); } });
 addEventListener('keydown', (e) => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
   if (e.key === 'F11') { e.preventDefault(); setFull(!full); } else if (e.key === 'Escape') { if (typing) document.activeElement.blur(); else if (mode() !== 'idle') tell('stop'); else if (full) setFull(false); else invoke('dash_window', { what: 'close' }); }
-  else if (e.key === '/' && !typing) { e.preventDefault(); $('ask-text').focus(); } else if (e.ctrlKey && /^[1-9]$/.test(e.key) && TABS[e.key - 1]) { e.preventDefault(); go(TABS[e.key - 1][0]); }
+  else if (e.key === '/' && !typing) { e.preventDefault(); $('ask-text').focus(); } else if (e.ctrlKey && /^[1-9]$/.test(e.key) && GROUPS[e.key - 1]) { e.preventDefault(); tabEls[GROUPS[e.key - 1][0]].click(); }
 });
 $('ask').addEventListener('submit', (e) => { e.preventDefault(); const t = $('ask-text').value.trim(); if (!t) return; now.you = t; now.him = ''; captions(); tell('ask', { text: t }); $('ask-text').value = ''; });
 $('talk').onclick = () => (mode() === 'idle' ? tell('talk') : tell('stop'));
@@ -293,9 +318,14 @@ window.__dash = (m) => {
   if (m.kind === 'state') {
     const first = !state; state = m.state; if (first) full = state.settings.dashFull !== false; fx(state.settings.dashEffects !== false);
     const n = state.mail.items.filter((x) => x.unread && x.level === 3).length, late = state.today.filter((x) => x.overdue && !x.done).length;
-    fill(tabEls.mail, 'Email', n ? h('b', n) : null); fill(tabEls.lists, 'Lists', late ? h('b', late) : null); $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
+    fill(tabEls.mail, 'Email', n ? h('b', n) : null); fill(tabEls.planner, 'Planner', late ? h('b', late) : null); fill(subEls.lists, 'Lists', late ? h('b', late) : null);
+    const missing = state.school.work.filter((x) => x.missing && !x.done).length; fill(tabEls.school, 'School', missing ? h('b', missing) : null);
+    const m2 = state.modes.find((x) => x.id === state.mode); $('mode').hidden = !m2; if (m2) $('mode').textContent = `${m2.name} mode`; $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
     views[tab].update?.(state);
-  } else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
+  } else if (m.kind === 'need' || m.kind === 'what_if') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
 };
-const boot = h('div.boot'); boot.innerHTML = logoSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
-go('home'); requestAnimationFrame(frame); tell('ready');
+const boot = h('div.boot'); boot.innerHTML = wordSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
+// While this window is in front it shows what's said itself, so the bubble by the pointer stays away.
+let front = null; const isFront = () => { const on = !document.hidden && document.hasFocus(); if (on !== front) { front = on; tell('front', { on }); } };
+for (const e of ['focus', 'blur']) addEventListener(e, () => setTimeout(isFront, 50)); document.addEventListener('visibilitychange', isFront);
+go('home'); requestAnimationFrame(frame); tell('ready'); isFront();

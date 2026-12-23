@@ -17,7 +17,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # God's Eye View for the World tab, on a release of its own. Built once for each version of it; after that it's reused.
+  world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node showcase/world/publish.mjs "$RUNNER_TEMP/world"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: world
+          path: ${{ runner.temp }}/world/world.json
+
   windows:
+    needs: world
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -46,6 +64,11 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: node "$GITHUB_WORKSPACE/.github/scripts/signing-key.mjs" build > /dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: world
+          path: showcase/tauri/sidecar
 
       - name: Install and test the app core
         working-directory: showcase/tauri/sidecar
@@ -160,4 +183,4 @@ jobs:
             const signature = fs.readFileSync(`${DIR}/${FILE}.sig`, "utf8").trim(), url = `https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${FILE}`;
             fs.writeFileSync("latest.json", JSON.stringify({ version: VERSION, notes: `Jarvis ${VERSION}`, pub_date: new Date().toISOString(), platforms: { "windows-x86_64": { signature, url } } }, null, 2));
           '
-          gh release create "v$VERSION" "$DIR/$FILE" "$DIR/$FILE.sig" latest.json --title "Jarvis $VERSION" --target "$GITHUB_SHA" --notes "Download **$FILE** and run it. Already have Jarvis? It updates itself: Settings, Updates."
+          gh release create "v$VERSION" "$DIR/$FILE" "$DIR/$FILE.sig" latest.json --latest --title "Jarvis $VERSION" --target "$GITHUB_SHA" --notes "Download **$FILE** and run it. Already have Jarvis? It updates itself: Settings, Updates."

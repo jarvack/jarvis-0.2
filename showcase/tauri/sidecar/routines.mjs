@@ -2,11 +2,13 @@
 // order and straight away; the AI is only called for a step that says so. Kept in ~/Roamies/Data/routines.json.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { MODES } from './modes.mjs';
 import { DIR, readJson, writeJson } from './store.mjs';
 
 export const MAX_ROUTINES = 60, MAX_STEPS = 20;
 export const WINDOW_ACTIONS = ['minimize', 'maximize', 'restore', 'close', 'focus', 'left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right', 'center', 'other_monitor', 'pin', 'unpin', 'minimize_all', 'minimize_others'];
-export const STEP_KINDS = ['open', 'window', 'say', 'wait', 'dashboard', 'ask'];
+export const STEP_KINDS = ['open', 'window', 'music', 'say', 'wait', 'dashboard', 'mode', 'ask'];
+export const MUSIC_ACTIONS = ['play', 'pause', 'next', 'volume'];
 const FILE = path.join(DIR, 'routines.json');
 let list = null;
 const load = () => (list ??= (readJson(FILE, { backup: true })?.routines ?? []).filter((r) => r?.id && r.name && Array.isArray(r.steps)));
@@ -29,6 +31,15 @@ export function cleanStep(s) {
   if (kind === 'say') { const t = text(s.text, 400); if (!t) throw new Error('A "say" step needs its words.'); return { do: 'say', text: t }; }
   if (kind === 'ask') { const t = text(s.text, 600); if (!t) throw new Error('An "ask" step needs the request.'); return { do: 'ask', text: t }; }
   if (kind === 'wait') { const n = Number(s.seconds); if (!(n > 0)) throw new Error('A "wait" step needs seconds.'); return { do: 'wait', seconds: Math.min(120, Math.round(n * 10) / 10) }; }
+  // Music: play (a saved name, a link or an app; nothing: carry on where it left off), pause, next, or set the volume.
+  if (kind === 'music') {
+    const action = String(s.action ?? 'play');
+    if (!MUSIC_ACTIONS.includes(action)) throw new Error(`"${action}" isn't a music action. Use one of: ${MUSIC_ACTIONS.join(', ')}.`);
+    if (action === 'volume') { const n = Number(s.level); if (!(n >= 0 && n <= 100) || s.level === '' || s.level == null) throw new Error('A volume step needs a level from 0 to 100.'); return { do: 'music', action, level: Math.round(n) }; }
+    const target = action === 'play' ? text(s.target, 500) : '';
+    return { do: 'music', action, ...(target ? { target } : {}) };
+  }
+  if (kind === 'mode') { const m = String(s.mode ?? '').toLowerCase(); if (m && m !== 'off' && !Object.hasOwn(MODES, m)) throw new Error(`A mode is one of: ${Object.keys(MODES).join(', ')} or off.`); return { do: 'mode', mode: m || 'off' }; }
   if (kind === 'dashboard') return { do: 'dashboard', on: s.on !== false };
   throw new Error(`A step does one of: ${STEP_KINDS.join(', ')}.`);
 }
@@ -122,7 +133,8 @@ const windowText = (s) => (SPOT[s.action] ? `Put ${s.app} ${SPOT[s.action]}` : s
 /** A step in words, for lists and the AI. */
 export function stepText(s) {
   return s.do === 'open' ? `Open ${s.target}${s.app ? ` in ${s.app}` : ''}` : s.do === 'window' ? windowText(s)
-    : s.do === 'say' ? `Say “${s.text}”` : s.do === 'wait' ? `Wait ${s.seconds} s` : s.do === 'dashboard' ? `${s.on ? 'Open' : 'Close'} the dashboard` : `Ask Jarvis: ${s.text}`;
+    : s.do === 'music' ? (s.action === 'volume' ? `Volume to ${s.level}` : s.action === 'play' ? `Play ${s.target ? s.target.replace(/^spotify:(\w+):.*/, 'a Spotify $1') : 'music'}` : s.action === 'next' ? 'Next song' : 'Pause the music')
+    : s.do === 'mode' ? (s.mode === 'off' ? 'Leave any mode' : `${MODES[s.mode].name} mode`) : s.do === 'say' ? `Say “${s.text}”` : s.do === 'wait' ? `Wait ${s.seconds} s` : s.do === 'dashboard' ? `${s.on ? 'Open' : 'Close'} the dashboard` : `Ask Jarvis: ${s.text}`;
 }
 export const routinesText = () => load().map((r) => `- ${r.id} "${r.name}"${r.enabled === false ? ' (off)' : ''}: say ${r.phrases.map((p) => `"${p}"`).join(' or ')} → ${r.steps.map(stepText).join('; ')}`).join('\n');
 /** For tests: forget what was read, so the file is read again. */
