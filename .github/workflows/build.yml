@@ -74,6 +74,18 @@ jobs:
         working-directory: showcase/tauri/sidecar
         run: npm ci && npm test
 
+      # The video maker people get, exactly as the app fetches it, on a real clip.
+      - name: Edit a video
+        working-directory: showcase/tauri/sidecar
+        run: |
+          node -e '
+            const s = require("fs").readFileSync("studio.mjs", "utf8"); const [, url] = /url: .(https:[^\x27]+)/.exec(s), [, sha] = /sha256: .([0-9a-f]{64})/.exec(s); console.log(url, sha);
+          ' > "$RUNNER_TEMP/ff.txt"
+          read -r URL SHA < "$RUNNER_TEMP/ff.txt"
+          mkdir -p "$RUNNER_TEMP/ff" && curl -fsSL --retry 3 -o "$RUNNER_TEMP/ff.tgz" "$URL" && echo "$SHA  $RUNNER_TEMP/ff.tgz" | sha256sum -c -
+          tar -xzf "$(cygpath -u "$RUNNER_TEMP")/ff.tgz" -C "$(cygpath -u "$RUNNER_TEMP")/ff" --strip-components=1
+          PATH="$(cygpath -u "$RUNNER_TEMP")/ff:$PATH" node test/studio.test.mjs
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc

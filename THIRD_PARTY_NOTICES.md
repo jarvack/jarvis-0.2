@@ -24,6 +24,9 @@ Jarvis is a modified version of [Roamies](https://github.com/KenKaiii/Roamies) b
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ (VoxCeleb), [packaged by sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | tells the user's voice from others, on this PC; downloaded when they teach it, not bundled | Apache-2.0 code, CC BY 4.0 model |
 | [@vladmandic/face-api](https://github.com/vladmandic/face-api) 1.7.15, with its tiny face detector and TensorFlow.js | notices someone sitting down, on this PC, in `showcase/dashboard/vendor/face/` | MIT; TensorFlow.js Apache-2.0 |
 | [python-kasa](https://github.com/python-kasa/python-kasa) | its notes on how Kasa devices talk; no code from it is included | GPL-3.0 |
+| [FFmpeg](https://ffmpeg.org) 4.1, [packaged by @ffmpeg-installer](https://www.npmjs.com/package/@ffmpeg-installer/win32-x64) | makes edited videos; downloaded the first time, run as its own program, not bundled | GPL-3.0 |
+| [AllSides Media Bias Ratings](https://www.allsides.com/media-bias) | each outlet's lean on the News tab, noncommercial use with credit | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Wikipedia](https://en.wikipedia.org) | what a town is known for, looked up when it's clicked | CC BY-SA 4.0 |
 | [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) 0.4.0 by Bilawal Sidhu, with CesiumJS and its other parts | the World tab: built unmodified by `showcase/world/pack.mjs`, downloaded when asked for, with its own license, notices and data sources inside | MIT; CesiumJS Apache-2.0 |
 | [connect](https://github.com/senchalabs/connect) 3.7.0 | serves it on this PC | MIT |
 | [Open-Meteo](https://open-meteo.com) | weather and town lookup | CC BY 4.0 data |

@@ -3,6 +3,8 @@
 import { markSVG, wordSVG } from './logo.js';
 import { schoolView } from './school.js';
 import { worldView } from './world.js';
+import { newsView } from './news.js';
+import { editView } from './edit.js';
 import { watchView } from './watch.js';
 import { camera } from './camera.js';
 
@@ -33,8 +35,8 @@ const hueOf = (source) => (source === 'Jarvis' ? HUES[0] : HUES[1 + Math.max(0, 
 
 let state = null, tab = 'home', scenes = null, noGL = false;
 // Tabs as people see them, each with the views in it. A group with more than one shows them in a second row.
-const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['settings', 'Settings', ['settings', 'costs']]];
-const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'Countries', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs' };
+const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['settings', 'Settings', ['settings', 'costs']]];
+const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs' };
 const groupOf = (id) => GROUPS.find(([, , v]) => v.includes(id)), lastIn = {};
 const views = {}; // id → { root, update(state), enter(arg), leave() }
 const json = {}; const data = (name) => (json[name] ??= fetch(`data/${name}.json`).then((r) => r.json()));
@@ -197,11 +199,16 @@ views.routines = (() => {
 
 // ---------- globe, solar system ----------
 views.globe = (() => {
-  const big = h('div.big.stage'), info = h('div'), q = h('input', { type: 'text', placeholder: 'Find a country', 'aria-label': 'Find a country' }); let g = null, homeKey = '';
-  const show = (c) => fill(info, c ? [h('h2', c.n), h('p.hint', { style: { margin: '6px 0 14px' } }, `Around ${Math.abs(Math.round(c.c[1]))}°${c.c[1] < 0 ? 'S' : 'N'}, ${Math.abs(Math.round(c.c[0]))}°${c.c[0] < 0 ? 'W' : 'E'}`), h('div.row.wrap', press('Tell me about it', () => tell('ask', { text: `Give me a short, interesting briefing on ${c.n}: what it's known for and what's going on there lately.` }), 'solid'), press('What time is it there?', () => tell('ask', { text: `What time is it in ${c.n} right now?` })))] : h('p.empty', 'Click a country. Drag to turn the globe, scroll to come closer. The bright side is where it’s daytime right now.'));
-  const setHome = () => { const k = JSON.stringify(state?.place ?? null); if (g && k !== homeKey) { homeKey = k; g.home(state?.place ?? null); } };
-  return { root: h('div.view.split', h('div.big', big), h('div.rail', h('form.panel', { onsubmit: (e) => { e.preventDefault(); if (g && q.value.trim() && !g.find(q.value)) toast('I don’t have that country on the globe.', true); } }, h('div.row', h('div.grow', q), h('button.btn', { type: 'submit' }, 'Go'))), h('div.panel', info), press('Back to home', () => state?.place && g?.go(state.place.lon, state.place.lat, 2.6)))),
-    async enter() { const s = await threeD(big); if (!s) return; if (!g) { show(null); const d = await data('globe'); if (tab !== 'globe') return; g = s.globe(big, d, show); } if (stageShow(s, g, big)) setHome(); }, update: setHome };
+  const big = h('div.big.stage'), info = h('div'), q = h('input', { type: 'text', placeholder: 'Find a country or town', 'aria-label': 'Find a country' }); let g = null, homeKey = '';
+  let at = null; const facts = new Map(), pKey = (p) => `${p.lat},${p.lon}`, all = () => [state?.place && { ...state.place, weather: state.weather, home: true }, ...(state?.places ?? [])].filter(Boolean), addTown = h('input', { type: 'text', placeholder: 'Add a town: Austin, TX', maxLength: 80, 'aria-label': 'Add a town' }), pins = h('div');
+  function town(k) {
+    const p = all().find((x) => pKey(x) === k); if (!p) { at = null; return show(null); } at = k; const w = p.weather, a = facts.get(k); if (a === undefined) { facts.set(k, null); tell('town', { id: k }); }
+    fill(info, h('h2', p.name), w ? [h('div.temp', { style: { margin: '10px 0 4px' } }, h('b', `${w.now.temp}°`), h('span', w.now.sky, h('br'), h('span.num', `feels ${w.now.feels}°, wind ${w.now.wind} ${w.wind ?? ''}`))), h('div.week', w.days.slice(0, 6).map((d) => h('div', { title: d.sky }, h('span', new Date(`${d.day}T12:00`).toLocaleDateString([], { weekday: 'short' })), h('b', `${d.high}°`), h('small', `${d.low}°`), h('small', `${d.rain ?? 0}%`))))] : h('p.empty', 'Checking the weather…'), a ? h('p.about', a.text) : null, h('div.row.wrap', { style: { 'margin-top': '12px' } }, press('What’s going on there?', () => tell('ask', { text: `What’s going on in ${p.name} lately? Look it up and give me three or four sentences.` }), 'solid'), a?.url ? press('Wikipedia', () => tell('link', { url: a.url }), 'quiet') : null, p.home ? null : press('Make it home', () => tell('place_set', { text: p.name }), 'quiet'), p.home ? null : sure('Remove', () => { at = null; show(null); tell('place_remove', { id: k }); })));
+  }
+  const show = (c) => { at = null; fill(info, c ? [h('h2', c.n), h('p.hint', { style: { margin: '6px 0 14px' } }, `Around ${Math.abs(Math.round(c.c[1]))}°${c.c[1] < 0 ? 'S' : 'N'}, ${Math.abs(Math.round(c.c[0]))}°${c.c[0] < 0 ? 'W' : 'E'}`), h('div.row.wrap', press('Tell me about it', () => tell('ask', { text: `Give me a short, interesting briefing on ${c.n}: what it's known for and what's going on there lately.` }), 'solid'), press('What time is it there?', () => tell('ask', { text: `What time is it in ${c.n} right now?` })))] : h('p.empty', 'Click a country. Drag to turn the globe, scroll to come closer. The bright side is where it’s daytime right now.')); };
+  const setHome = () => { const l = all(); g?.towns(l.filter((p) => !p.home)); fill(pins, l.map((p) => h('button.pin2', { 'aria-pressed': String(at === pKey(p)), onclick: () => { g?.go(p.lon, p.lat, 1.7); town(pKey(p)); setHome(); } }, h(`i${p.home ? '.base' : ''}`), h('span', p.name), h('b.num', p.weather ? `${p.weather.now.temp}°` : '–')))); if (at) town(at); const k = JSON.stringify(state?.place ?? null); if (g && k !== homeKey) { homeKey = k; g.home(state?.place ?? null); } };
+  return { root: h('div.view.split', h('div.big', big), h('div.rail', h('form.panel', { onsubmit: (e) => { e.preventDefault(); const v = q.value.trim(), t = v && all().find((p) => p.name.toLowerCase().startsWith(v.toLowerCase())); if (t) { g?.go(t.lon, t.lat, 1.7); town(pKey(t)); } else if (g && v && !g.find(v)) toast('I don’t have that country on the globe.', true); } }, h('div.row', h('div.grow', q), h('button.btn', { type: 'submit' }, 'Go'))), h('div.panel', info), h('div.panel', h('div.head', h('h2', 'Your towns')), pins, h('form.row', { style: { 'margin-top': '10px' }, onsubmit: (e) => { e.preventDefault(); if (addTown.value.trim()) { tell(state?.place ? 'place_add' : 'place_set', { text: addTown.value }); addTown.value = ''; } } }, h('div.grow', addTown), h('button.btn', { type: 'submit' }, 'Add'))), press('Back to home', () => state?.place && g?.go(state.place.lon, state.place.lat, 2.6)))),
+    async enter() { const s = await threeD(big); if (!s) return; if (!g) { show(null); const d = await data('globe'); if (tab !== 'globe') return; g = s.globe(big, d, (c, lon, lat, k) => { if (k) town(k === 'home' ? pKey(state.place) : k); else show(c); setHome(); }); } if (stageShow(s, g, big)) setHome(); }, update: setHome, about(m) { facts.set(m.id, m.about); if (at === m.id && tab === 'globe') town(m.id); } };
 })();
 views.solar = (() => {
   const big = h('div.big.stage'), info = h('div'), date = h('span.num'), sp = h('input', { type: 'range', min: 0, max: 100, value: 0, 'aria-label': 'How fast time runs' }), said2 = h('output.num', 'Real time'); let v = null, P = null;
@@ -310,7 +317,7 @@ views.settings = (() => {
 
 // ---------- school, world ----------
 const kit = { h, fill, press, sure, field, toggle, tell, toast, ago: since, getState: () => state };
-views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit);
+views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit);
 const cam = camera({ tell, toast, light: $('cam') }); $('cam').onclick = () => { tell('set', { key: 'camera', value: false }); toast('Camera off.'); };
 
 // ---------- the frame ----------
@@ -326,7 +333,7 @@ const subEls = Object.fromEntries(GROUPS.filter(([, , v]) => v.length > 1).flatM
 function go(id, arg = null) {
   if (!views[id]) return; const old = views[tab]; if (tab !== id || !old.root.isConnected) { old.leave?.(); if (scenes) scenes.show(null); tab = id; const r = views[id].root; r.classList.remove('enter'); fill($('main'), r); void r.offsetWidth; r.classList.add('enter'); }
   const [g, , v] = groupOf(id); lastIn[g] = id; for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === g)); b.tabIndex = k === g ? 0 : -1; } tabEls[g].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-  const subs = $('subs'); subs.hidden = v.length < 2; fill(subs, v.length > 1 ? v.map((x) => { subEls[x].setAttribute('aria-pressed', String(x === id)); return subEls[x]; }) : null); document.body.dataset.tab = id;
+  const subs = $('subs'); subs.hidden = v.length < 2; fill(subs, v.length > 1 ? v.map((x) => { subEls[x].setAttribute('aria-pressed', String(x === id)); return subEls[x]; }) : null); document.body.dataset.tab = id; document.body.classList.toggle('locked', state?.mode === 'edit' && id === 'edit'); $('ask-text').placeholder = id === 'edit' ? 'Tell Jarvis what to change' : 'Ask Jarvis, or say “Hey Jarvis”';
   if (state) views[id].update?.(state); views[id].enter?.(arg);
 }
 $('tabs').addEventListener('keydown', (e) => { const i = GROUPS.indexOf(groupOf(tab)), n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (n >= 0 && n < GROUPS.length) { tabEls[GROUPS[n][0]].click(); tabEls[GROUPS[n][0]].focus(); } });
@@ -359,10 +366,11 @@ window.__dash = (m) => {
     const n = state.mail.items.filter((x) => x.unread && x.level === 3).length, late = state.today.filter((x) => x.overdue && !x.done).length;
     fill(tabEls.mail, 'Email', n ? h('b', n) : null); fill(tabEls.planner, 'Planner', late ? h('b', late) : null); fill(subEls.lists, 'Lists', late ? h('b', late) : null);
     const missing = state.school.work.filter((x) => x.missing && !x.done).length; fill(tabEls.school, 'School', missing ? h('b', missing) : null);
+    document.body.classList.toggle('locked', state.mode === 'edit' && tab === 'edit'); $('ask-text').placeholder = tab === 'edit' ? 'Tell Jarvis what to change' : 'Ask Jarvis, or say “Hey Jarvis”';
     const m2 = state.modes.find((x) => x.id === state.mode); $('mode').hidden = !m2; if (m2) $('mode').textContent = `${m2.name} mode`; $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
     cam.update(!!state.settings.camera, state.settings.cameraGreet !== false || !!state.arriveRoutine);
     views[tab].update?.(state);
-  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
+  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
 };
 const boot = h('div.boot'); boot.innerHTML = wordSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
 // While this window is in front it shows what's said itself, so the bubble by the pointer stays away.

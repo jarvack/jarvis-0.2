@@ -19,6 +19,7 @@ After that he updates himself: dashboard, Settings, Updates.
 - "Pause" · "next song" · "turn it down" · "study mode"
 - "What do I need on a 50 point all-task to get an A in Gov?" · "what's due this week?"
 - "Lights off" · "turn on the desk lamp" · "what am I holding?"
+- "What's the news?" · "editing mode", then "crop it to a square", "cut the first five seconds", "make it warmer"
 - "Show me flights over Tokyo" · resting your mouse on something: "explain this"
 - "Open the dashboard" · "show me the solar system" · "brief me" · "stop"
 

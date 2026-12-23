@@ -63,8 +63,8 @@ const band = (r, w, from, len, color, opacity) => new THREE.Mesh(new THREE.RingG
 /** Tells a click from a drag, and gives where it was, -1 to 1. */
 function onTap(el, fn) {
   let at = null; const p = new THREE.Vector2();
-  el.addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY]; });
-  el.addEventListener('pointerup', (e) => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 5 && e.target === renderer?.domElement) { const b = el.getBoundingClientRect(); fn(p.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2)); } at = null; });
+  el.addEventListener('pointerdown', (e) => { at = e.target === renderer?.domElement ? [e.clientX, e.clientY] : null; }); // where it began: dragging takes the pointer over, so it can end elsewhere
+  el.addEventListener('pointerup', (e) => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 5) { const b = el.getBoundingClientRect(); fn(p.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2)); } at = null; });
 }
 
 // ---------- the core ----------
@@ -139,10 +139,13 @@ export function globe(el, data, onPick) {
   const grid = []; for (let lat = -60; lat <= 60; lat += 30) for (let k = 0; k < 72; k++) grid.push(spot(k * 5, lat, 1.0005), spot(k * 5 + 5, lat, 1.0005)); for (let lon = 0; lon < 360; lon += 30) for (let k = -16; k < 16; k++) grid.push(spot(lon, k * 5, 1.0005), spot(lon, k * 5 + 5, 1.0005));
   world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(grid), new THREE.LineBasicMaterial({ color: '#2f86b5', transparent: true, opacity: 0.14 })));
   for (const [n, lon, lat] of data.cities) { const d = glow(ICE, 0.045, 0.95); d.position.copy(spot(lon, lat, 1.006)); const t = label(n, { size: 26, scale: 0.0014 }); t.position.copy(spot(lon, lat, 1.03)); t.userData.at = spot(lon, lat); world.add(d, t); }
-  const names = world.children.filter((c) => c.userData.at);
+  const names = world.children.filter((c) => c.userData.at), full = new WeakMap();
+  // Lettering keeps its size on the screen as the globe comes closer, so towns near each other stay readable.
+  const fitText = (t, d) => { if (!full.has(t)) full.set(t, t.scale.clone()); t.scale.copy(full.get(t)).multiplyScalar(Math.min(1.1, Math.max(0.2, (d - 1) / 2.8))); };
+  const taken = (at) => [...pins, ...(home ? [home] : [])].some((t) => t.position.clone().normalize().angleTo(at) < 0.045);
   // Outside the ball: an orbit ring that keeps still.
   const orbit = new THREE.Group(); orbit.add(band(1.28, 0.004, 0, Math.PI * 2, CYAN, 0.5), band(1.31, 0.022, 0.3, 1.1, CYAN, 0.7), band(1.31, 0.022, 3.4, 0.5, ICE, 0.7)); orbit.rotation.x = Math.PI / 2 - 0.2; scene.add(orbit);
-  let mark = null, home = null, target = null, idle = 0;
+  let pins = [], townKey = ''; let mark = null, home = null, target = null, idle = 0;
   const outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ffffff' })); world.add(outline);
   const ray = new THREE.Raycaster(), ball = new THREE.Sphere(new THREE.Vector3(), 1), hit = new THREE.Vector3();
   const pick = (c) => { const s = []; for (const r of c?.p ?? []) for (let i = 0; i + 3 < r.length; i += 2) s.push(spot(r[i], r[i + 1], 1.004), spot(r[i + 2], r[i + 3], 1.004)); outline.geometry.dispose(); outline.geometry = new THREE.BufferGeometry().setFromPoints(s); };
@@ -151,18 +154,25 @@ export function globe(el, data, onPick) {
     fit(a) { px.value = Math.min(2, devicePixelRatio || 1); camera.fov = a < 1 ? 36 / a : 36; },
     /** Their town: a marker, and where the globe opens. */
     home(place) { if (home) world.remove(home); home = null; if (!place) return; home = new THREE.Group(); mark = glow(AMBER, 0.12); home.add(mark); const t = label(place.name.split(',')[0], { size: 28, scale: 0.0016, color: '#ffd9a0' }); t.position.set(0.02, 0.03, 0); home.add(t); home.position.copy(spot(place.lon, place.lat, 1.012)); world.add(home); view.go(place.lon, place.lat); },
+    /** The other towns they follow: a pin each, with its temperature. */
+    towns(list) {
+      const k = JSON.stringify(list.map((p) => [p.name, p.weather?.now.temp])); if (k === townKey) return; townKey = k;
+      for (const t of pins) world.remove(t); pins = list.map((p) => { const t = new THREE.Group(), l = label(`${p.name.split(',')[0]}${p.weather ? `  ${p.weather.now.temp}°` : ''}`, { size: 26, scale: 0.0014, color: '#c9f3ff' }); t.add(glow(CYAN, 0.1)); l.position.set(0.02, 0.028, 0); t.add(l); t.position.copy(spot(p.lon, p.lat, 1.012)); t.userData.id = `${p.lat},${p.lon}`; world.add(t); return t; });
+    },
     go(lon, lat, near = null) { target = { dir: spot(lon, lat), dist: near }; idle = 0; },
     find(name) { const n = name.trim().toLowerCase(), c = data.countries.find((x) => x.n.toLowerCase() === n) ?? data.countries.find((x) => x.n.toLowerCase().includes(n) && n.length > 2); if (c) { pick(c); view.go(c.c[0], c.c[1], c.a > 0.1 ? 3.7 : 3); onPick?.(c); } return c ?? null; },
     frame(dt, t) {
       idle += dt; const [lo, la] = overhead(); sun.value.copy(spot(lo, la)); orbit.rotation.z += dt * 0.08;
-      if (mark) mark.scale.setScalar(0.11 + 0.05 * (0.5 + 0.5 * Math.sin(t * 3)));
+      
       if (target) { const d = camera.position.length(), to = target.dir.clone(), dir = camera.position.clone().normalize(); dir.lerp(to, Math.min(1, dt * 3.2 || 1)).normalize(); camera.position.copy(dir.multiplyScalar(d + ((target.dist ?? d) - d) * Math.min(1, dt * 3 || 1))); if (dir.normalize().angleTo(to) < 0.01) target = null; }
       if (view.controls) { view.controls.autoRotate = !target && idle > 12; view.controls.autoRotateSpeed = -0.35; }
-      const eye = camera.position.clone().normalize(), d = camera.position.length(); for (const n of names) n.visible = d < 4.6 && n.userData.at.dot(eye) > 0.3 + 0.75 / d; if (home) home.visible = home.position.clone().normalize().dot(eye) > 0.2 + 0.7 / d;
+      const eye = camera.position.clone().normalize(), d = camera.position.length(); for (const n of names) { n.visible = d < 4.6 && n.userData.at.dot(eye) > 0.3 + 0.75 / d && !taken(n.userData.at); fitText(n, d); } for (const pin of [...pins, ...(home ? [home] : [])]) for (const c of pin.children) { if (c === mark) c.scale.setScalar((0.11 + 0.05 * (0.5 + 0.5 * Math.sin(t * 3))) * Math.min(1, (d - 1) / 2.4)); else fitText(c, d); if (c !== mark && c.position.x) c.position.set(0.02, 0.03, 0).multiplyScalar(Math.min(1, (d - 1) / 2.4)); } for (const t of pins) t.visible = t.position.clone().normalize().dot(eye) > 0.2 + 0.7 / d; if (home) home.visible = home.position.clone().normalize().dot(eye) > 0.2 + 0.7 / d;
     },
   };
   el.addEventListener('pointerdown', () => { target = null; idle = 0; });
-  onTap(el, (p) => { ray.setFromCamera(p, camera); if (!ray.ray.intersectSphere(ball, hit)) return; const lat = Math.asin(hit.y) / RAD, lon = Math.atan2(hit.x, hit.z) / RAD, c = countryAt(data, lon, lat); pick(c); onPick?.(c, lon, lat); });
+  onTap(el, (p) => { ray.setFromCamera(p, camera);
+    // A town, when the tap is on or right by one.
+    const near = [...pins, ...(home ? [home] : [])].filter((t) => t.visible).map((t) => { const s = t.position.clone().project(camera); return [Math.hypot((s.x - p.x) * camera.aspect, s.y - p.y), t]; }).sort((a, b) => a[0] - b[0])[0]; if (near && near[0] < 0.06) { pick(null); onPick?.(null, 0, 0, near[1].userData.id ?? 'home'); return; } if (!ray.ray.intersectSphere(ball, hit)) return; const lat = Math.asin(hit.y) / RAD, lon = Math.atan2(hit.x, hit.z) / RAD, c = countryAt(data, lon, lat); pick(c); onPick?.(c, lon, lat); });
   return view;
 }
 

@@ -36,7 +36,7 @@ cd .. && ./build.sh dev                 # web files + sidecar + debug `cargo bui
 There is no linter configured yet.
 
 Releases: every push to `main` runs `.github/workflows/build.yml` (Windows only): tests, a signed installer, a silent
-install, and a published release with `latest.json`, versioned 0.4.<run number>. The update address is set there too.
+install, and a published release with `latest.json`, versioned 0.5.<run number>. The update address is set there too.
 
 ## This fork (Jarvis)
 
@@ -46,6 +46,9 @@ install, and a published release with `latest.json`, versioned 0.4.<run number>.
   gradebook is taken, never what they type. Everything there is read only and stays so.
 - `sidecar/kasa.mjs`: lights (home addresses only). `notices.mjs`: what he brings up himself, by rules, no AI. `pcstatus.mjs`.
   `voice-win/src/whois.rs`: whose voice it is; prefer letting a stranger through to turning the user away.
+- News is `sidecar/news.mjs` with `dashboard/news.js`. Keep as many left-leaning outlets as right-leaning ones, take leans only
+  from a published rating, and never let lean affect the order (both are tested). `edits.mjs` (what an edit is, and the FFmpeg
+  command), `studio.mjs` (files and a local server for the page) and `dashboard/edit.js`: originals are never written to.
 - `dashboard/camera.js`: the webcam, off by default, never recorded. `dashboard/watch.js`: links to licensed services only. Music is `music.mjs` with `hands-win/src/media.rs`; modes are `modes.mjs`.
 - `showcase/dashboard`: the dashboard window. `app.js` (tabs), `scenes.js` (3D), `map.js`, `logo.js`. It only draws; the
   sidecar sends `{type:'dash'}` state and checks every action in `onDash` (sidekick.mjs). `dash.mjs` lists the settings.

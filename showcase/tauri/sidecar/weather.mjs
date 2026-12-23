@@ -16,6 +16,14 @@ export async function findPlace(text, get = getJson) {
   if (!p) throw new Error(`I couldn't find ${text}. Try the town and state, like “Rockville, MD”.`);
   return { name: p.country_code === 'US' && p.admin1 ? `${p.name}, ${p.admin1}` : `${p.name}, ${p.country ?? ''}`.replace(/, $/, ''), lat: p.latitude, lon: p.longitude, us: p.country_code === 'US' };
 }
+/** What a town is known for, from Wikipedia, when it has a page that's really about that place. → { text, url } or null. */
+export async function aboutTown(p, get = getJson) {
+  for (const title of [p.name, p.name.split(',')[0]]) {
+    const j = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`).catch(() => null), c = j?.coordinates;
+    if (j?.type === 'standard' && c && Math.abs(c.lat - p.lat) < 0.6 && Math.abs(c.lon - p.lon) < 0.8 && j.extract) return { text: String(j.extract).replace(/\s+/g, ' ').slice(0, 700), url: /^https:\/\/en\.wikipedia\.org\//.test(j.content_urls?.desktop?.page ?? '') ? j.content_urls.desktop.page : null };
+  }
+  return null;
+}
 export async function readWeather(place, get = getJson) {
   const j = await get(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=6&timezone=auto${place.us ? '&temperature_unit=fahrenheit&wind_speed_unit=mph' : ''}`);
   const r = (v) => (Number.isFinite(v) ? Math.round(v) : null), c = j.current ?? {}, d = j.daily ?? {}, h = j.hourly ?? {};

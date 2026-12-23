@@ -1,6 +1,47 @@
 {
   "updates": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "new",
+          "title": "News, every side of it",
+          "text": "One story, who's covering it left, center and right, and how each side tells it."
+        },
+        {
+          "kind": "new",
+          "title": "Photo and video editing",
+          "text": "Crop, colors, text, cuts and speed. Press it, or just tell me what to change."
+        },
+        {
+          "kind": "new",
+          "title": "Editing mode",
+          "text": "Everything else steps aside, and whatever you say is taken as an edit."
+        },
+        {
+          "kind": "new",
+          "title": "Your towns on the world map",
+          "text": "Click one for its weather, the week ahead and what it's known for."
+        },
+        {
+          "kind": "fixed",
+          "title": "Learning your voice",
+          "text": "It could never finish the first sentence. That was my mistake, and it works now."
+        },
+        {
+          "kind": "fixed",
+          "title": "Lights",
+          "text": "More kinds connect, and I tell you what's wrong when one won't."
+        },
+        {
+          "kind": "fixed",
+          "title": "Clicking the globe",
+          "text": "Countries and planets answer when you click them."
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-23",
       "items": [
@@ -1516,32 +1557,6 @@
           "kind": "improved",
           "title": "Marks every match",
           "text": "Ask where something is and Jarvis marks every spot it shows up, not just one."
-        }
-      ]
-    },
-    {
-      "version": "0.1.29",
-      "date": "2026-11-08",
-      "items": [
-        {
-          "kind": "fixed",
-          "title": "Tighter safety checks",
-          "text": "I closed a few gaps where risky commands could slip past the safety checks."
-        },
-        {
-          "kind": "improved",
-          "title": "Bounces back from crashes",
-          "text": "If Jarvis' brain crashes, it restarts by itself now."
-        },
-        {
-          "kind": "improved",
-          "title": "Trusted Mac install",
-          "text": "The Mac download is notarized by Apple now, so it opens cleanly. Needs macOS 13.5+."
-        },
-        {
-          "kind": "new",
-          "title": "Privacy notice",
-          "text": "I wrote down exactly what Jarvis does with your data. Short version: I collect nothing."
         }
       ]
     }

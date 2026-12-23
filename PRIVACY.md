@@ -38,6 +38,16 @@ provider with the question. No pictures are kept.
 **Your lights** (Kasa) are switched directly over your own network. If you give your Kasa sign-in, it's kept with your other
 keys and used only with the lights themselves.
 
+**The News tab** fetches public headline feeds from the outlets it lists, and from Google News for outlets without one, for
+subjects you follow and for your town. When you open a story, its headlines and first lines go to your AI provider to be
+compared (there's a switch under Sources). What you follow and have read stays on your computer; which side it leans is never
+kept.
+
+**The Edit tab** works on copies on your computer. A picture of what you're editing goes to your AI provider only when you ask
+for something the app can't do by itself. The video maker (FFmpeg) is downloaded once from npm, the first time you need it.
+
+**The world map** asks Wikipedia about a town when you click it.
+
 **The Watch tab** opens streaming sites and JustWatch in your browser, with the title you typed.
 
 **The World view**, only if you download it, fetches public map, flight, ship, weather and camera data from the sources

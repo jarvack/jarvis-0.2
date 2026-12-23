@@ -28,7 +28,7 @@ export const SETTINGS = {
   // Speaking up by himself: how much, and between which hours.
   speakUp: (v) => (LEVELS.includes(v) ? v : null), upFrom: (v) => { const n = NUM(0, 23)(v); return n == null ? null : Math.round(n); }, upTo: (v) => { const n = NUM(1, 24)(v); return n == null ? null : Math.round(n); },
   duck: (v) => v === true, voiceId: (v) => v === true, voiceLoose: (v) => { const n = NUM(0, 100)(v); return n == null ? null : Math.round(n); },
-  camera: (v) => v === true, cameraGreet: (v) => v === true, worldSmooth: (v) => v === true, pcLine: (v) => v === true,
+  camera: (v) => v === true, newsCompare: (v) => v === true, cameraGreet: (v) => v === true, worldSmooth: (v) => v === true, pcLine: (v) => v === true,
   gradeAlerts: (v) => v === true, roundUp: (v) => v === true,
   dailyCap: (v) => { const n = NUM(0, 1000)(v); return n == null ? null : Math.round(n * 100) / 100; },
 };
@@ -85,13 +85,23 @@ export function createJarvisTools(d) {
       execute: async (a) => d.lights(a),
     },
     {
+      name: 'news', description: 'Today\'s stories with how many left, center and right outlets carry each. read: topic if given. follow or unfollow: a topic on their News tab. Tell news neutrally.',
+      parameters: z.object({ action: z.enum(['read', 'follow', 'unfollow']), topic: z.string().max(40).optional() }),
+      execute: async (a) => d.news(a),
+    },
+    {
+      name: 'edit', description: 'The photo or video in their Edit tab. open: path. change: ops, a JSON list, as the message with its picture explains. Saves new files, never over the original.',
+      parameters: z.object({ action: z.enum(['open', 'change', 'undo', 'redo', 'export', 'status']), path: z.string().max(1000).optional(), ops: z.string().max(6000).optional() }),
+      execute: async (a) => d.edit(a),
+    },
+    {
       name: 'weather', description: "Weather now, the next hours and 6 days, for their town or another place.",
       parameters: z.object({ place: z.string().max(80).optional() }),
       execute: async (a) => d.weather(a),
     },
     {
       name: 'dashboard', description: "Open or close the full-screen dashboard, on a tab if given. element: a symbol or name to show in 3D on elements (or a compound there). world: live satellite globe, flown to place, with layers on.",
-      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'watch', 'costs', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
+      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
       execute: async (a) => d.dashboard(a),
     },
   ];
