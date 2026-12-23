@@ -2512,7 +2512,7 @@ function setSetting(key, value) {
 async function onDash(m) {
   const id = String(m.id ?? ''), str = (v, n) => String(v ?? '').trim().slice(0, n);
   switch (m.do) {
-    case 'ready': dashOpen = true; dashState(); if (dashTab) { dash({ kind: 'tab', ...dashTab }); dashTab = null; } break;
+    case 'ready': logLine('dash', { ready: true }); dashOpen = true; dashState(); if (dashTab) { dash({ kind: 'tab', ...dashTab }); dashTab = null; } break;
     case 'ask': { const t = str(m.text, 2000); if (t && !(await quick(t))) enqueue(t, { interrupt: true }); break; }
     case 'talk': if (config.voice && voiceReady()) send({ type: 'listen', wait: 10 }); else dash({ kind: 'note', bad: true, text: 'Voice is off or still downloading. It’s on the Listening page in the panel.' }); break;
     case 'stop': await onMenu('stop'); break;

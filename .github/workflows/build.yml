@@ -122,10 +122,32 @@ jobs:
             Start-Sleep -Seconds 1
             $started = [bool](Get-ChildItem (Join-Path $data 'Roamies/Data/logs') -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet)
           }
-          Start-Sleep -Seconds 8
+          Start-Sleep -Seconds 15
           $alive = -not $run.HasExited
-          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null }
+          # A picture of it running, kept with the build (never blocks the release).
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $env:RUNNER_TEMP 'jarvis.png'))
+          } catch { Write-Host "No picture: $_" }
+          $logs = Get-ChildItem (Join-Path $data 'Roamies/Data/logs') -Filter *.log -ErrorAction SilentlyContinue
+          $logs | Get-Content | Where-Object { $_ -match ' (start|dash|error|problem|unhandled) ' } | Select-Object -Last 30 | ForEach-Object { Write-Host "log: $_" }
+          if (-not ($logs | Select-String -Pattern ' dash .*ready' -Quiet)) { Write-Host '::warning::The dashboard page never said it was ready' }
+          # Its helpers may be gone before taskkill reaches them, which it reports as a failure: that isn't one.
+          if ($alive) { taskkill /PID $run.Id /T /F 2>&1 | Out-Null }
           if (-not ($started -and $alive)) { throw "Jarvis didn't start (started: $started, still running: $alive)" }
+          Write-Host 'Jarvis installed, started and kept running.'
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: picture
+          path: ${{ runner.temp }}/jarvis.png
+          if-no-files-found: ignore
 
       - name: Publish the release
         env:
