@@ -197,7 +197,7 @@ assert.match(mailTrouble({ authenticationFailed: true }, 'imap.gmail.com'), /app
   let kept = [], found = [{ ip: '192.168.1.9', info: { system: { get_sysinfo: { deviceId: 'D', alias: 'Desk', model: 'HS103(US)', relay_state: 1 } } } }, { ip: '192.168.1.10', info: { system: { get_sysinfo: { deviceId: 'S', model: 'HS300', children: [{ id: '00', alias: 'Fan', state: 0 }, { id: '01', alias: 'LED strip', state: 1 }] } } } }];
   const l = createLights({ account: async () => null, saved: () => kept, keep: (x) => { kept = x; }, find: async () => found });
   await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on]), [['Desk', true], ['Fan', false], ['LED strip', true]]); assert.ok(l.known('desk lamp') && l.known('fan') && !l.known('kitchen'));
-  await l.rename('D', 'Reading lamp'); found = []; await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on])[2], ['Reading lamp', null], 'one that is unplugged stays on the list'); await assert.rejects(l.turn(true, 'kitchen'), /don’t have a light called/);
+  await l.rename('D', 'Reading lamp'); found = []; await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on])[2], ['Reading lamp', null], 'one that is unplugged stays on the list'); await assert.rejects(l.turn(true, 'kitchen'), /don’t have a light called/); await assert.rejects(l.refresh('8.8.8.8'), /home network/); assert.deepEqual(l.state().trouble, []);
   assert.deepEqual(cleanStep({ do: 'lights', on: false, target: 'desk' }), { do: 'lights', on: false, target: 'desk' }); assert.equal(stepText({ do: 'lights', on: true, level: 40 }), 'Lights on at 40%');
 }
 

@@ -4,7 +4,7 @@
 use parakeet_rs::ort::{self, environment::Environment, session::Session, value::Tensor};
 use serde_json::json;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 #[cfg(windows)]
@@ -22,12 +22,21 @@ pub fn set_path(path: Option<PathBuf>) {
     let _ = PATH.set(path);
 }
 
-/// Loads ONNX Runtime (once) and makes an environment; an error, not a crash, when the library is missing or wrong.
+static ENV: Mutex<Option<Environment>> = Mutex::new(None);
+
+/// ONNX Runtime's environment, loaded once and shared: a process may only ever make one, and both the speech model and the
+/// one that tells voices apart need it. An error, not a crash, when the library is missing or wrong.
 pub fn environment() -> Result<Environment, String> {
+    let mut env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(e) = env.as_ref() {
+        return Ok(e.clone());
+    }
     let path = PATH.get().cloned().unwrap_or_else(|| PathBuf::from(LIB));
     // A relative path is looked for beside this helper first (ort's own rule).
     let builder = ort::init_from(&path).map_err(|e| format!("ONNX Runtime didn't load: {e}"))?;
-    builder.with_name("roamies-voice").build().map_err(|e| e.to_string())
+    let made = builder.with_name("roamies-voice").build().map_err(|e| e.to_string())?;
+    *env = Some(made.clone());
+    Ok(made)
 }
 
 /// --test-ort: load ONNX Runtime and multiply two matrices with it, without the speech model. CI runs it on CPUs

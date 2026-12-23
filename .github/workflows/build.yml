@@ -118,6 +118,9 @@ jobs:
           cargo test --release --locked --manifest-path src-tauri/hands-win/Cargo.toml --target "$TARGET"
           "src-tauri/binaries/roamies-hands-$TARGET.exe" --self-test
           "src-tauri/binaries/roamies-voice-$TARGET.exe" --test-ort --ort "$(cygpath -w "$PWD/src-tauri/onnxruntime/onnxruntime.dll")"
+          # Learning a voice: the real model, loaded beside the speech runtime as in the app.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/who.onnx" "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx"
+          "src-tauri/binaries/roamies-voice-$TARGET.exe" --test-ort --ort "$(cygpath -w "$PWD/src-tauri/onnxruntime/onnxruntime.dll")" --test-who "$(cygpath -w "$RUNNER_TEMP/who.onnx")"
 
       # Minimise, bring back, maximise and move a real Notepad. Shown but never blocks a release: the build machine's
       # desktop can misbehave in ways a real PC doesn't.

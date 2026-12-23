@@ -1,8 +1,8 @@
 // Kasa (TP-Link) plugs, switches and bulbs, over the home's own Wi-Fi: found by a broadcast, switched directly, nothing
 // sent to a cloud. Older ones speak an open protocol on port 9999. Newer firmware wants proof of the TP-Link account they
 // were set up with (KLAP, on port 80): the sign-in stays in the secret store and only a hash made from it is ever used,
-// with the device itself. Only addresses on the home network are ever contacted.
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+// with the device itself. Some speak a third one (AES, same port and sign-in). Only addresses on the home network are ever contacted.
+import { constants, createCipheriv, createDecipheriv, createHash, generateKeyPairSync, privateDecrypt, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import dgram from 'node:dgram';
 import http from 'node:http';
 import net from 'node:net';
@@ -27,8 +27,8 @@ export function askOld(ip, request, { port = 9999, timeout = 4000 } = {}) {
 
 // ---------- the newer one (KLAP) ----------
 export const authHash = { 1: (u, p) => md5(Buffer.concat([md5(Buffer.from(u)), md5(Buffer.from(p))])), 2: (u, p) => sha256(sha1(Buffer.from(u)), sha1(Buffer.from(p))) };
-const post = (ip, port, path, body, cookie) => new Promise((ok, no) => {
-  const r = http.request({ host: ip, port, path, method: 'POST', timeout: 5000, headers: { 'content-type': 'application/octet-stream', 'content-length': body.length, ...(cookie ? { cookie } : {}) } }, (res) => { const b = []; res.on('data', (x) => b.push(x)).on('end', () => ok({ status: res.statusCode, body: Buffer.concat(b), cookies: res.headers['set-cookie'] ?? [] })).on('error', no); });
+const post = (ip, port, path, body, cookie, headers = { 'content-type': 'application/octet-stream' }) => new Promise((ok, no) => {
+  const r = http.request({ host: ip, port, path, method: 'POST', timeout: 5000, headers: { ...headers, 'content-length': body.length, ...(cookie ? { cookie } : {}) } }, (res) => { const b = []; res.on('data', (x) => b.push(x)).on('end', () => ok({ status: res.statusCode, body: Buffer.concat(b), cookies: res.headers['set-cookie'] ?? [] })).on('error', no); });
   r.on('timeout', () => r.destroy(new Error('It didn’t answer.'))).on('error', no).end(body);
 });
 export class WrongAccount extends Error {}
@@ -57,8 +57,32 @@ export async function klap(ip, { user = '', pass = '', port = 80 } = {}) {
   };
 }
 
+// ---------- the one in between (AES) ----------
+const sha1hex = (t) => createHash('sha1').update(t).digest('hex'), b64 = (t) => Buffer.from(t).toString('base64');
+export async function aes(ip, { user = '', pass = '', port = 80 } = {}) {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024, publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const say = async (path, body, cookie) => { const r = await post(ip, port, path, Buffer.from(JSON.stringify(body)), cookie, { 'content-type': 'application/json', accept: 'application/json', requestByApp: 'true' }); if (r.status !== 200) throw new Error(`It answered ${r.status}.`); return { j: JSON.parse(r.body.toString('utf8')), cookies: r.cookies }; };
+  const hi = await say('/app', { method: 'handshake', params: { key: `-----BEGIN PUBLIC KEY-----\n${publicKey.toString('base64')}\n-----END PUBLIC KEY-----\n` } });
+  if (hi.j.error_code || !hi.j.result?.key) throw new Error('It answered in a way I don’t know.');
+  const k = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING }, Buffer.from(hi.j.result.key, 'base64')), key = k.subarray(0, 16), iv = k.subarray(16, 32);
+  const id = hi.cookies.map((c) => c.split(';')[0]).find((c) => /^(?:TP_)?SESSIONID=/.test(c)), cookie = id ? `TP_SESSIONID=${id.split('=')[1]}` : ''; let token = '';
+  const through = async (request) => {
+    const c = createCipheriv('aes-128-cbc', key, iv), text = Buffer.concat([c.update(JSON.stringify(request)), c.final()]).toString('base64');
+    const { j } = await say(`/app${token ? `?token=${encodeURIComponent(token)}` : ''}`, { method: 'securePassthrough', params: { request: text } }, cookie);
+    if (j.error_code) throw new Error(`It refused (${j.error_code}).`);
+    const d = createDecipheriv('aes-128-cbc', key, iv); return JSON.parse(Buffer.concat([d.update(Buffer.from(j.result.response, 'base64')), d.final()]).toString('utf8'));
+  };
+  // Two ways of writing the same sign-in: which one depends on the firmware.
+  for (const params of [{ username: b64(sha1hex(user)), password2: b64(sha1hex(pass)) }, { username: b64(sha1hex(user)), password: b64(pass) }]) {
+    const r = await through({ method: 'login_device', params, request_time_milis: Date.now() }).catch(() => null);
+    if (r?.result?.token) { token = r.result.token; break; }
+  }
+  if (!token) throw new WrongAccount('That TP-Link sign-in doesn’t match this light.');
+  return { v: 'aes', ask: through };
+}
+
 // ---------- finding them ----------
-const HELLO = Buffer.from('020000010000000000000000463cb5d3', 'hex');
+const UUID = randomUUID(), HELLO = Buffer.from('020000010000000000000000463cb5d3', 'hex');
 /** A device's own words → what we keep about it. A strip is one per outlet. */
 function fromOld(ip, info) {
   const s = info?.system?.get_sysinfo; if (!s) return [];
@@ -67,41 +91,64 @@ function fromOld(ip, info) {
   return [{ ...base, id, name: tidy(s.alias) || base.model, on: s.light_state ? !!s.light_state.on_off : !!s.relay_state, level: s.brightness ?? s.light_state?.brightness ?? null }];
 }
 const fromNew = (ip, r) => { const s = r?.result; if (!s) return []; let name = ''; try { name = Buffer.from(s.nickname ?? '', 'base64').toString('utf8'); } catch { /* none */ } return [{ ip, id: tidy(s.device_id ?? ip, 80), name: tidy(name) || tidy(s.model, 20), model: tidy(s.model, 20), kind: 'smart', on: !!s.device_on, bulb: /BULB/i.test(s.type ?? ''), dim: s.brightness != null, level: s.brightness ?? null }]; };
-export function sweep({ ms = 2500, targets = null } = {}) {
-  const nets = targets ?? ['255.255.255.255', ...Object.values(os.networkInterfaces()).flat().filter((i) => i && !i.internal && i.family === 'IPv4' && homeAddress(i.address)).map((i) => { const a = i.address.split('.'), m = i.netmask.split('.'); return a.map((x, k) => (Number(x) | (~Number(m[k]) & 255))).join('.'); })];
+const cards = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && !i.internal && i.family === 'IPv4' && homeAddress(i.address));
+/** One broadcast: every Kasa device answers it. From every network card, as a VPN or a virtual one is often the first Windows would pick. */
+export function sweep({ ms = 2500 } = {}) {
+  const from = cards().map((i) => { const a = i.address.split('.'), m = i.netmask.split('.'); return [i.address, a.map((x, k) => (Number(x) | (~Number(m[k]) & 255))).join('.')]; });
   return new Promise((done) => {
-    const found = new Map(), s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-    s.on('error', () => { try { s.close(); } catch { /* closed */ } done([...found.values()]); });
-    s.on('message', (b, from) => { if (!homeAddress(from.address)) return; if (from.port === 20002) { let j = null; try { j = JSON.parse(b.subarray(16).toString('utf8')).result; } catch { /* not one of these */ } if (j && !found.get(from.address)?.info) found.set(from.address, { ip: from.address, port: j.mgt_encrypt_schm?.http_port ?? 80, model: tidy(j.device_model, 20), scheme: j.mgt_encrypt_schm?.encrypt_type ?? '' }); } else { try { found.set(from.address, { ip: from.address, info: JSON.parse(unxor(b)) }); } catch { /* not one of these */ } } });
-    s.bind(0, () => { s.setBroadcast(true); const q = xor('{"system":{"get_sysinfo":{}}}'), say = () => { for (const n of new Set(nets)) { s.send(q, 9999, n, () => {}); s.send(HELLO, 20002, n, () => {}); } }; say(); setTimeout(say, 600); setTimeout(() => { try { s.close(); } catch { /* closed */ } done([...found.values()]); }, ms); });
+    const found = new Map(), open = [], end = () => { for (const s of open) try { s.close(); } catch { /* closed */ } done([...found.values()]); };
+    const hear = (b, a) => {
+      if (!homeAddress(a.address)) return;
+      if (a.port === 20002) { let j = null; try { j = JSON.parse(b.subarray(16).toString('utf8')).result; } catch { /* not one of these */ } const e = j?.mgt_encrypt_schm; if (j && !found.get(a.address)?.info) found.set(a.address, { ip: a.address, port: e?.http_port ?? 80, model: tidy(j.device_model, 20), type: tidy(j.device_type, 30), scheme: String(e?.encrypt_type ?? j.encrypt_info?.sym_schm ?? '') }); return; }
+      try { found.set(a.address, { ip: a.address, info: JSON.parse(unxor(b)) }); } catch { /* not one of these */ }
+    };
+    const q = xor('{"system":{"get_sysinfo":{}}}');
+    for (const [mine, all] of [...from, ['0.0.0.0', '255.255.255.255']]) {
+      const s = dgram.createSocket({ type: 'udp4', reuseAddr: true }); open.push(s); s.on('error', () => {}).on('message', hear);
+      s.bind(0, mine, () => { try { s.setBroadcast(true); } catch { return; } const say = () => { for (const n of new Set([all, '255.255.255.255'])) { try { s.send(q, 9999, n, () => {}); s.send(HELLO, 20002, n, () => {}); } catch { /* closed */ } } }; say(); setTimeout(say, 500); setTimeout(say, 1200); });
+    }
+    setTimeout(end, ms);
   });
 }
 
 export function createLights({ account, saved, keep, changed = () => {}, log = () => {}, find = sweep, port = 80 }) {
-  let list = (saved() ?? []).map((l) => ({ ...l, on: null })), busy = null, error = null, locked = 0; const open = new Map();
+  let list = (saved() ?? []).map((l) => ({ ...l, on: null })), busy = null, error = null, notes = []; const open = new Map();
   const store = () => keep(list.map(({ on, level, ...l }) => l));
-  const line = async (ip, p) => { const had = open.get(ip); if (had) return had; const a = (await account()) ?? {}, k = await klap(ip, { ...a, port: p ?? port }); open.set(ip, k); return k; };
-  const askNew = async (l, req) => { try { return await (await line(l.ip, l.port)).ask(req); } catch (e) { if (e instanceof WrongAccount) throw e; open.delete(l.ip); return (await line(l.ip, l.port)).ask(req); } };
-  async function look() {
-    error = null; locked = 0; const seen = [];
-    for (const d of await find()) {
-      if (d.info) { seen.push(...fromOld(d.ip, d.info)); continue; }
-      if (d.scheme && d.scheme !== 'KLAP') { locked++; continue; }
+  const line = async (ip, p, how) => { const had = open.get(ip); if (had) return had; const a = (await account()) ?? {}, k = await (how === 'aes' ? aes : klap)(ip, { ...a, port: p ?? port }); open.set(ip, k); return k; };
+  const askNew = async (l, req) => { try { return await (await line(l.ip, l.port, l.how)).ask(req); } catch (e) { if (e instanceof WrongAccount) throw e; open.delete(l.ip); return (await line(l.ip, l.port, l.how)).ask(req); } };
+  /** What a light is, by the newer ways of talking. */
+  async function meet(d) {
+    let first = null;
+    for (const how of /AES/i.test(d.scheme ?? '') ? ['aes', 'klap'] : ['klap', 'aes']) {
       try {
-        const k = await line(d.ip, d.port); let r = null;
-        if (k.v === 1) r = fromOld(d.ip, await k.ask({ system: { get_sysinfo: {} } })); else { r = fromNew(d.ip, await k.ask({ method: 'get_device_info', params: null })); if (!r.length) r = fromOld(d.ip, await k.ask({ system: { get_sysinfo: {} } })); }
-        seen.push(...r.map((l) => ({ ...l, klap: true, port: d.port })));
-      } catch (e) { open.delete(d.ip); if (e instanceof WrongAccount) locked++; else log('lights', { error: tidy(e?.message, 80) }); }
+        open.delete(d.ip); const k = await line(d.ip, d.port, how), old = async () => fromOld(d.ip, await k.ask({ system: { get_sysinfo: {} } })), fresh = async () => fromNew(d.ip, await k.ask({ method: 'get_device_info', request_time_milis: Date.now(), terminal_uuid: UUID }));
+        let r = []; for (const f of k.v === 1 || /^IOT/i.test(d.type ?? '') ? [old, fresh] : [fresh, old]) { r = await f().catch(() => []); if (r.length) break; }
+        if (r.length) return r.map((l) => ({ ...l, klap: true, how, port: d.port }));
+        throw new Error('It let me in but didn’t say what it is.');
+      } catch (e) { open.delete(d.ip); if (!first || e instanceof WrongAccount) first = e; if (e instanceof WrongAccount) break; }
     }
+    throw first;
+  }
+  const why = (e, d) => (e instanceof WrongAccount ? 'login' : /TPAP|SPAKE/i.test(d.scheme ?? '') ? 'closed' : /ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT|ECONNRESET/.test(String(e?.code)) ? 'It’s there but won’t open a connection.' : tidy(e?.message, 90) || 'It didn’t answer.');
+  /** only: one address they typed. Otherwise whoever answers the broadcast, and the lights known already. */
+  async function look(only) {
+    error = null; const seen = [], trouble = [], got = only ? [{ ip: only }] : await find();
+    log('lights', { answered: got.map((d) => `${d.model || (d.info ? 'older' : '?')} ${d.scheme ?? ''}`.trim()) });
+    const known = only ? [] : [...new Set(list.map((l) => l.ip))].filter((ip) => !got.some((d) => d.ip === ip)).map((ip) => ({ ...list.find((l) => l.ip === ip), scheme: undefined, known: true }));
+    await Promise.all([...got, ...known].map(async (d) => {
+      if (d.info) { const l = fromOld(d.ip, d.info); if (l.length) { seen.push(...l); return; } }
+      if (!d.scheme && d.klap !== true) { const l = await askOld(d.ip, { system: { get_sysinfo: {} } }, { timeout: 2500 }).then((i) => fromOld(d.ip, i), () => []); if (l.length) { seen.push(...l); return; } }
+      try { seen.push(...await meet(d)); } catch (e) { if (!d.known) trouble.push({ ip: d.ip, model: d.model ?? '', why: why(e, d) }); }
+    }));
     // One that didn't answer this time is still theirs.
-    const now = new Map(seen.map((l) => [l.id, l])); list = [...list.filter((l) => !now.has(l.id)).map((l) => ({ ...l, on: null })), ...seen.map((l) => ({ ...l, name: list.find((x) => x.id === l.id)?.own ?? l.name, own: list.find((x) => x.id === l.id)?.own }))].sort((a, b) => a.name.localeCompare(b.name));
-    if (!list.length) error = locked ? null : 'No Kasa lights answered. This PC and the lights have to be on the same Wi-Fi.';
-    log('lights', { found: seen.length, locked }); store();
+    const now = new Map(seen.map((l) => [l.id, l])); list = [...list.filter((l) => !now.has(l.id)).map((l) => (only && l.ip !== only ? l : { ...l, on: null })), ...seen.map((l) => { const own = list.find((x) => x.id === l.id)?.own; return { ...l, name: own ?? l.name, own }; })].sort((a, b) => a.name.localeCompare(b.name));
+    notes = trouble; if (!list.length && !trouble.length) error = 'Nothing answered. This PC and the lights have to be on the same Wi-Fi, not a guest network, with any VPN off.';
+    log('lights', { found: seen.length, trouble: trouble.map((t) => `${t.model} ${t.why}`) }); store();
   }
   async function set(l, on, level = null) {
     if (!homeAddress(l.ip)) throw new Error('That light has no address at home.');
     const lv = level == null ? null : Math.max(1, Math.min(100, Math.round(level)));
-    if (l.kind === 'smart') { const r = await askNew(l, { method: 'set_device_info', params: { device_on: on, ...(lv != null && l.dim ? { brightness: lv } : {}) } }); if (r?.error_code) throw new Error(`${l.name} refused (${r.error_code}).`); }
+    if (l.kind === 'smart') { const r = await askNew(l, { method: 'set_device_info', params: { device_on: on, ...(lv != null && l.dim ? { brightness: lv } : {}) }, request_time_milis: Date.now(), terminal_uuid: UUID }); if (r?.error_code) throw new Error(`${l.name} refused (${r.error_code}).`); }
     else {
       const ctx = l.child ? { context: { child_ids: [l.child] } } : {}, ask = (q) => (l.klap ? askNew(l, q) : askOld(l.ip, q));
       const r = await ask(l.bulb ? { 'smartlife.iot.smartbulb.lightingservice': { transition_light_state: { on_off: on ? 1 : 0, ...(lv != null ? { brightness: lv } : {}) } } } : { ...ctx, system: { set_relay_state: { state: on ? 1 : 0 } } });
@@ -113,7 +160,8 @@ export function createLights({ account, saved, keep, changed = () => {}, log = (
   const flat = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:the|my|all|lights?|lamps?|plugs?|switch)\b/g, ' ').replace(/\s+/g, ' ').trim();
   const pick = (name) => { const k = flat(name); if (!k || k === 'room') return list; return list.filter((l) => flat(l.name) === k).concat(list.filter((l) => flat(l.name) !== k && (flat(l.name).includes(k) || (flat(l.name) && k.includes(flat(l.name)))))); };
   return {
-    refresh() { return busy ??= look().catch((e) => { error = tidy(e?.message, 160); }).finally(() => { busy = null; changed(); }); },
+    /** at: just the one address they typed. */
+    refresh(at = null) { if (at && !homeAddress(at)) return Promise.reject(new Error('That isn’t an address on your home network. They look like 192.168.1.23.')); return busy ??= look(at).catch((e) => { error = tidy(e?.message, 160); }).finally(() => { busy = null; changed(); }); },
     known: (name) => pick(name).length > 0, any: () => list.length > 0,
     /** on: true, false or 'toggle'. name: one, some ("desk") or nothing for all. → the names done; throws when none was. */
     async turn(on, name = '', level = null) {
@@ -124,7 +172,7 @@ export function createLights({ account, saved, keep, changed = () => {}, log = (
       return { names: ok.map((x) => x.name), missed: bad.map((x) => x.name), on: to, all: l.length === list.length };
     },
     async rename(id, name) { const l = list.find((x) => x.id === id); if (l && tidy(name)) { l.name = l.own = tidy(name); store(); } }, async forget(id) { list = list.filter((x) => x.id !== id); store(); }, reset() { open.clear(); },
-    state: () => ({ list: list.map(({ id, name, model, on, level, dim }) => ({ id, name, model, on, level, dim })), busy: !!busy, error, locked }),
+    state: () => ({ list: list.map(({ id, name, model, on, level, dim }) => ({ id, name, model, on, level, dim })), busy: !!busy, error, trouble: notes, locked: notes.filter((t) => t.why === 'login').length }),
   };
 }
 const NAME = '([a-z0-9\' ]{2,40}?)';

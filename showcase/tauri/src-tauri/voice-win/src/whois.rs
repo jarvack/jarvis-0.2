@@ -136,6 +136,8 @@ pub struct WhoIs {
     fresh: Vec<Vec<f32>>,
     /// The last take looked at: its number, its voice, and how many seconds of speech it had.
     last: Option<(u64, Vec<f32>, f64)>,
+    /// Why the last take couldn't be read, when it couldn't: ours to fix, not something they said wrong.
+    broken: Option<String>,
 }
 
 impl WhoIs {
@@ -175,12 +177,16 @@ impl WhoIs {
         let sound = voiced(audio);
         let secs = sound.len() as f64 / RATE as f64;
         self.last = None;
+        self.broken = None;
         if secs < 0.6 {
             return;
         }
         match self.voice_of(&sound[..sound.len().min(RATE as usize * 12)]) {
             Ok(v) => self.last = Some((take, v, secs)),
-            Err(e) => crate::log(&format!("whose voice: {e}")),
+            Err(e) => {
+                crate::log(&format!("whose voice: {e}"));
+                self.broken = Some(e);
+            }
         }
     }
     /// How alike that take is to the user, and the bar. None: not judged (off, too short, or it couldn't be read).
@@ -195,11 +201,11 @@ impl WhoIs {
     pub fn learn(&mut self, take: u64) -> Value {
         self.learning = false;
         match self.last.take() {
-            Some((t, v, secs)) if t == take && secs >= 1.2 => {
+            Some((t, v, secs)) if t == take && secs >= 1.0 => {
                 self.fresh.push(v);
                 json!({ "type": "voiceid", "ok": true, "n": self.fresh.len(), "secs": (secs * 10.0).round() / 10.0 })
             }
-            _ => json!({ "type": "voiceid", "ok": false, "n": self.fresh.len() }),
+            other => json!({ "type": "voiceid", "ok": false, "n": self.fresh.len(), "secs": other.map(|(_, _, s)| (s * 10.0).round() / 10.0), "broken": self.broken.take() }),
         }
     }
     pub fn begin(&mut self) {
@@ -218,6 +224,13 @@ impl WhoIs {
         self.samples.drain(..extra);
         let saved = std::fs::write(&self.file, json!({ "samples": self.samples }).to_string()).map_err(|e| crate::log(&format!("whose voice: couldn't save: {e}"))).is_ok();
         json!({ "type": "voiceid", "saved": saved, "count": self.samples.len() })
+    }
+    /// --test-who <model>: reads a made-up sound beside a running speech runtime, as the app does. → how many numbers came out.
+    pub fn self_check(model: &str) -> Result<usize, String> {
+        let _speech = onnx::environment()?;
+        let mut w = WhoIs { model: PathBuf::from(model), ..Default::default() };
+        let sound: Vec<f32> = (0..RATE as usize * 3).map(|i| (i as f32 * 0.05).sin() * (i as f32 * 0.0007).sin() * 0.3).collect();
+        w.voice_of(&sound).map(|v| v.len())
     }
     pub fn forget(&mut self) {
         self.samples.clear();
@@ -276,6 +289,8 @@ mod tests {
     fn real_voices() {
         let (Ok(model), Ok(dir)) = (std::env::var("WHOIS_MODEL"), std::env::var("WHOIS_DIR")) else { return };
         onnx::set_path(None);
+        // As in the app: the speech reader has made its own environment and session first, and keeps them.
+        let first = onnx::environment().expect("first");
         let read = |p: String| crate::audio::read_wav(Path::new(&p)).unwrap().0;
         let who = |name: &str, n: usize| -> Vec<Vec<f32>> { (1..=n).map(|i| read(format!("{dir}/enroll/{name}-sr-{i}.wav"))).collect() };
         let mut w = WhoIs::default();
@@ -295,6 +310,7 @@ mod tests {
             assert!(!me || s >= b, "{n}");
             strangers += usize::from(!me && s < b);
         }
+        drop(first);
         assert!(strangers >= 3, "{strangers} of 4 told apart");
     }
 }

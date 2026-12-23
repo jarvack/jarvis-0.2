@@ -2604,12 +2604,14 @@ async function learnVoice(add) {
   } catch (e) { learning = null; showStep({ step: null, note: '' }); throw new Error(e?.code === 'disk' ? e.message : 'Couldn’t get the voice model. Check the internet and try again.'); }
 }
 const lines = () => (learning?.add ? SENTENCES.slice(0, 4) : SENTENCES);
-function askSentence() { showStep({ step: learning.i + 1, of: lines().length, say: lines()[learning.i], note: learning.miss ? 'I didn’t catch enough of that. Once more, in your normal voice.' : 'Read it out in your normal voice.' }); setTimeout(() => learning && send({ type: 'voice_id', do: 'learn' }), 350); }
+function askSentence() { showStep({ step: learning.i + 1, of: lines().length, say: lines()[learning.i], note: learning.miss ? (learning.heard ? 'A bit longer, please: read the whole sentence.' : 'I didn’t hear you. Check the bar under Your mic moves when you talk, then read it again.') : 'Read it out in your normal voice.' }); setTimeout(() => learning && send({ type: 'voice_id', do: 'learn' }), 350); }
 function stopLearning() { learning = null; send({ type: 'listen_cancel' }); showStep({ step: null, say: '', note: '' }); }
 function onVoiceId(m) {
   if (m.saved != null) { if (m.saved) { config.voiceKnown = m.count; config.voiceId = true; saveConfig(); voiceIdConfig(); } showStep({ step: null, known: m.saved ? m.count : voiceId.known, say: '', note: '' }); if (m.saved) quickSay('I’d know that voice anywhere, sir.'); return; }
   if (!learning) return;
-  if (m.ok) { learning.i++; learning.miss = 0; } else if (++learning.miss > 3) { stopLearning(); dash({ kind: 'note', bad: true, text: 'I can’t hear you well enough. Check the mic on this page, then try again.' }); return; }
+  logLine('voice_id', { ok: !!m.ok, secs: m.secs ?? null, ...(m.broken ? { broken: String(m.broken).slice(0, 160) } : {}) });
+  if (m.broken) { stopLearning(); dash({ kind: 'note', bad: true, text: 'That’s on me, not you: the voice model didn’t start. Restart Jarvis and try once more; if it happens again, send Save Diagnostics.' }); return; }
+  if (m.ok) { learning.i++; learning.miss = 0; } else if ((learning.heard = m.secs != null), ++learning.miss > 3) { stopLearning(); dash({ kind: 'note', bad: true, text: 'I can’t hear you well enough. Check the mic on this page, then try again.' }); return; }
   if (learning.i < lines().length) return askSentence();
   const add = learning.add; learning = null; send({ type: 'voice_id', do: 'keep', add });
 }
@@ -2811,7 +2813,7 @@ async function onDash(m) {
     case 'simulate': { let r = null; try { r = school.simulate(id, { scores: Object.fromEntries(Object.entries(m.play?.scores ?? {}).slice(0, 200).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v))), adds: (m.play?.adds ?? []).slice(0, 40).map((a) => ({ name: str(a.name, 80), cat: a.cat ? str(a.cat, 60) : null, got: Number(a.got), of: Number(a.of) })).filter((a) => Number.isFinite(a.got) && a.of > 0) }); } catch { /* the class is gone */ } dash({ kind: 'simulate', id, n: m.n, r }); return; }
     case 'place_add': { const p = await findPlace(str(m.text, 80)); if (config.places.length >= 8) throw new Error('That’s eight towns already. Remove one first.'); if (!config.places.some((x) => placeKey(x) === placeKey(p))) config.places = [...config.places, p]; saveConfig(); await refreshPlaces(); break; }
     case 'place_remove': config.places = config.places.filter((p) => placeKey(p) !== id); saveConfig(); break;
-    case 'lights_find': await lights.refresh(); break;
+    case 'lights_find': await lights.refresh(m.at ? str(m.at, 40) : null); break;
     case 'light': { const l = lights.state().list.find((x) => x.id === id); if (l) await lights.turn(m.on === true, l.name, m.level ?? null); break; }
     case 'light_name': await lights.rename(id, str(m.name, 60)); break;
     case 'light_forget': await lights.forget(id); break;

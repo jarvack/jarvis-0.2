@@ -1150,6 +1150,15 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        if let Some(m) = arg(&args, "--test-who") {
+            match whois::WhoIs::self_check(&m) {
+                Ok(512) => emit(json!({ "type": "who", "ok": true })),
+                r => {
+                    emit(json!({ "type": "who", "ok": false, "error": format!("{r:?}") }));
+                    std::process::exit(1);
+                }
+            }
+        }
         return;
     }
     let model = arg(&args, "--model").map(PathBuf::from);
@@ -1323,6 +1332,29 @@ mod tests {
         v.read_len = RATE as usize * 7;
         v.tick();
         assert_eq!(v.phase, Phase::Finishing, "5 s of sound without new words ends it, noise or not");
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn a_sentence_read_out_reaches_the_voice_model_and_is_answered() {
+        let (mut v, jobs, wav) = voice();
+        v.handle(Ev::Cmd(json!({ "cmd": "voiceid", "do": "begin" })));
+        v.handle(Ev::Cmd(json!({ "cmd": "voiceid", "do": "learn" })));
+        assert_eq!(v.phase, Phase::HandsFree);
+        assert!(v.learning && v.who.lock().unwrap().wanted());
+        // A quiet moment, then a voice.
+        for i in 0..40 {
+            let now = i as f64 * 0.05;
+            v.level_reading(if i < 10 { 0.03 } else { 0.6 }, now);
+        }
+        v.finish();
+        v.tail_until = Some(0.0);
+        v.tick();
+        let job = jobs.try_recv().expect("a closing read");
+        assert!(job.last && job.take == v.take, "read under the take's own number");
+        v.on_text(job.take, "good morning jarvis".into(), true);
+        assert_eq!(v.phase, Phase::Idle);
+        assert!(!v.learning, "answered, and nothing goes to the AI");
         let _ = std::fs::remove_file(wav);
     }
 
