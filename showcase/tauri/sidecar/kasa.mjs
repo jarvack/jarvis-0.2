@@ -186,14 +186,22 @@ export function createLights({ account, saved, keep, changed = () => {}, log = (
     l.on = on; if (lv != null) l.level = lv;
   }
   const flat = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:the|my|all|lights?|lamps?|plugs?|switch)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  const pick = (name) => { const k = flat(name); if (!k || k === 'room') return list; return list.filter((l) => flat(l.name) === k).concat(list.filter((l) => flat(l.name) !== k && (flat(l.name).includes(k) || (flat(l.name) && k.includes(flat(l.name)))))); };
+const bare = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/^ ?(?:the|my) /, '').trim();
+  /** The ones a name means. Its whole name comes first, so one called just "Lamp" is that one and not every light. */
+  const pick = (name) => {
+    const same = bare(name) ? list.filter((l) => bare(l.name) === bare(name)) : []; if (same.length) return same;
+    const k = flat(name); if (!k || k === 'room') return list;
+    const exact = list.filter((l) => flat(l.name) === k); return exact.length ? exact : list.filter((l) => flat(l.name) && (flat(l.name).includes(k) || k.includes(flat(l.name))));
+  };
   return {
     /** at: just the one address they typed. */
     refresh(at = null) { if (at && !homeAddress(at)) return Promise.reject(new Error('That isn’t an address on your home network. They look like 192.168.1.23.')); return busy ??= look(at).catch((e) => { error = tidy(e?.message, 160); }).finally(() => { busy = null; changed(); }); },
     known: (name) => pick(name).length > 0, any: () => list.length > 0,
     /** on: true, false or 'toggle'. name: one, some ("desk") or nothing for all. → the names done; throws when none was. */
-    async turn(on, name = '', level = null) {
-      const l = pick(name); if (!l.length) throw new Error(list.length ? `I don’t have a light called ${name}.` : 'I haven’t found any lights yet. They’re set up on the dashboard, under Settings.');
+    async turn(on, name = '', level = null) { return this.switch(pick(name), on, name, level); },
+    /** The very one whose button was pressed. */
+    async press(id, on, level = null) { const l = list.filter((x) => x.id === id); if (!l.length) throw new Error('That light is gone. Press Look again.'); return this.switch(l, on, l[0].name, level); },
+    async switch(l, on, name, level) { if (!l.length) throw new Error(list.length ? `I don’t have a light called ${name}.` : 'I haven’t found any lights yet. They’re set up on the dashboard, under Settings.');
       const to = on === 'toggle' ? !l.some((x) => x.on) : !!on, out = await Promise.allSettled(l.map((x) => set(x, to, level))); changed();
       const ok = l.filter((_, i) => out[i].status === 'fulfilled'), bad = l.filter((_, i) => out[i].status === 'rejected');
       if (!ok.length) { const e = out[0].reason; throw e instanceof WrongAccount ? e : new Error(`${bad.map((x) => x.name).join(' and ')} didn’t answer.`); }
@@ -206,7 +214,8 @@ export function createLights({ account, saved, keep, changed = () => {}, log = (
 const NAME = '([a-z0-9\' ]{2,40}?)';
 /** Plain words → { do: 'lights', on, name, level }, or null. */
 export function lightCommand(t) {
-  const it = (on, name = '', level = null) => ({ do: 'lights', on, name: name.trim(), level }); let m;
+  // "The lamp": one called that, if there is one. "The light": all of them.
+  const it = (on, name = '', level = null) => ({ do: 'lights', on, name: /^(?:the|my|)$/.test(name.trim()) ? (/\blamp\b/.test(t) ? 'lamp' : '') : name.trim(), level }); let m;
   if ((m = /^(?:turn |switch |put )?(?:on|off) (?:all )?(?:the |my )?lights?$|^(?:all )?(?:the )?lights? (on|off)$/.exec(t))) return it(/\bon\b/.test(t));
   if ((m = new RegExp(`^(?:turn|switch|put) (on|off) (?:the |my )?${NAME}(?: lights?| lamps?)$`).exec(t)) || (m = new RegExp(`^(?:turn|switch|put) (?:the |my )?${NAME}(?: lights?| lamps?) (on|off)$`).exec(t))) { const on = /^(?:on|off)$/.test(m[1]) ? m[1] : m[2], name = on === m[1] ? m[2] : m[1]; return it(on === 'on', /^all(?: the)?$/.test(name) ? '' : name); }
   if (/^(?:turn|switch) (?:the |my )?lights? (?:on|off)$/.test(t)) return it(/ on$/.test(t));

@@ -2865,7 +2865,7 @@ async function onDash(m) {
     case 'place_add': { const p = await findPlace(str(m.text, 80)); if (config.places.length >= 8) throw new Error('That’s eight towns already. Remove one first.'); if (!config.places.some((x) => placeKey(x) === placeKey(p))) config.places = [...config.places, p]; saveConfig(); await refreshPlaces(); break; }
     case 'place_remove': config.places = config.places.filter((p) => placeKey(p) !== id); saveConfig(); break;
     case 'lights_find': await lights.refresh(m.at ? str(m.at, 40) : null); break;
-    case 'light': { const l = lights.state().list.find((x) => x.id === id); if (l) await lights.turn(m.on === true, l.name, m.level ?? null); break; }
+    case 'light': { await lights.press(id, m.on === true, m.level ?? null); break; }
     case 'light_name': await lights.rename(id, str(m.name, 60)); break;
     case 'light_forget': await lights.forget(id); break;
     case 'kasa_link': { const user = str(m.user, 120), pass = String(m.pass ?? '').slice(0, 200); if (!user || !pass) throw new Error('Type the email and password you use in the Kasa app.'); await secrets.set('kasa', JSON.stringify({ user, pass })); kasaOn = true; config.kasaOn = true; saveConfig(); lights.reset(); await lights.refresh(); const s = lights.state(); dash({ kind: 'note', bad: !s.list.length, text: s.list.length ? `Found ${s.list.length} light${s.list.length === 1 ? '' : 's'}.` : s.error ?? 'The lights didn’t accept that sign-in.' }); break; }
