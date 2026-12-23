@@ -1,20 +1,28 @@
 // The wake phrase, "Hey Roamies": a port of WakeWord in voice/main.swift (keep the two in step). A greeting, then the
 // name, at the start of something said (the text's start or after a sentence end). Near-misses the recogniser writes
-// count too ("Romies", "Roamie's", "Roomies"). The name can be the user's own ("Hey Jarvis"); the greeting stays, so
-// the name alone in a sentence never wakes it.
+// count too ("Romies", "Roamie's", "Roomies"). The names can be the user's own, as many as they like ("Hey Jarvis",
+// "Hey Friday"), with whole phrases among them ("wake up buddy"). With `bare` on, a name that opens a sentence is
+// enough by itself ("Jarvis, open Notes"); one further in, or one being talked about ("Jarvis is great"), isn't.
 
 const GREETINGS: [&str; 5] = ["hey", "hi", "hay", "heya", "hiya"];
 const DEFAULT_NAMES: [&str; 2] = ["roamies", "roamie"];
 
+/// After a name on its own, these mean he's being talked about, not to.
+const ABOUT: [&str; 14] = ["is", "was", "isnt", "wasnt", "has", "hasnt", "had", "and", "or", "does", "doesnt", "did", "didnt", "said"];
+
 pub struct WakeWord {
     names: Vec<String>,
-    /// The chosen name ("Jarvis"); None for Roamies.
+    /// The chosen name ("Jarvis"), the first of them; None for Roamies.
     custom: Option<String>,
+    /// Whole phrases, word by word, heard exactly.
+    phrases: Vec<Vec<String>>,
+    /// A name that opens a sentence wakes it without a greeting.
+    bare: bool,
 }
 
 impl Default for WakeWord {
     fn default() -> Self {
-        WakeWord { names: DEFAULT_NAMES.map(String::from).to_vec(), custom: None }
+        WakeWord { names: DEFAULT_NAMES.map(String::from).to_vec(), custom: None, phrases: vec![], bare: false }
     }
 }
 
@@ -53,27 +61,53 @@ impl WakeWord {
         true
     }
 
+    /// Every name and phrase at once. One word is a name (the rule above); two to five are a phrase. What doesn't fit is
+    /// left out; with nothing left, false, and it stays as it was.
+    pub fn set_names(&mut self, list: &[String], bare: bool) -> bool {
+        let (mut names, mut custom, mut phrases) = (Vec::new(), None, Vec::new());
+        for raw in list.iter().take(12) {
+            let words: Vec<String> = tokens(raw).into_iter().map(|t| t.word).collect();
+            if words.len() == 1 {
+                let mut one = WakeWord::default();
+                if one.set_name(Some(&words[0])) {
+                    if let Some(c) = one.custom {
+                        custom.get_or_insert(c);
+                        names.extend(one.names);
+                    }
+                }
+            } else if (2..=5).contains(&words.len()) && words.iter().map(|w| w.chars().count()).sum::<usize>() >= 7 {
+                phrases.push(words);
+            }
+        }
+        if names.is_empty() && phrases.is_empty() {
+            return false;
+        }
+        if custom.is_none() {
+            custom = Some(String::new());
+        }
+        *self = WakeWord { names, custom, phrases, bare };
+        true
+    }
+
     /// Whether a heard word (within the allowed edits) is shaped like the name. Roamies keeps its own tuned rule.
-    fn plausible(&self, heard: &str) -> bool {
-        match (&self.custom, self.names.first()) {
-            (Some(_), Some(n)) => heard.chars().next() == n.chars().next() && heard.chars().count() + 1 >= n.chars().count(),
-            _ => heard.starts_with('r') && heard.contains('m') && heard.chars().count() >= 5,
+    fn plausible(&self, heard: &str, name: &str) -> bool {
+        if self.custom.is_some() {
+            heard.chars().next() == name.chars().next() && heard.chars().count() + 1 >= name.chars().count()
+        } else {
+            heard.starts_with('r') && heard.contains('m') && heard.chars().count() >= 5
         }
     }
 
     /// Edits allowed for the next word (one fewer for two words joined). A short name of the user's own must be heard
     /// exactly ("Nova" mustn't take "Nora"); 6 or 7 letters allow one edit, longer ones two.
-    fn allowed_edits(&self) -> i64 {
+    fn allowed_edits(&self, name: &str) -> i64 {
         if self.custom.is_none() {
             return 2;
         }
-        let n = self.names.first().map_or(0, |n| n.chars().count());
-        if n >= 8 {
-            2
-        } else if n >= 6 {
-            1
-        } else {
-            0
+        match name.chars().count() {
+            8.. => 2,
+            6 | 7 => 1,
+            _ => 0,
         }
     }
 
@@ -86,6 +120,20 @@ impl WakeWord {
     pub fn scan(&self, text: &str) -> Scan {
         let words = tokens(text);
         let mut closest: Option<usize> = None;
+        let after = |end: usize| text[end..].trim_start_matches(|c: char| !c.is_alphanumeric()).trim().to_string();
+        // The start of a sentence: the first word, or one after a full stop.
+        let opens = |i: usize| i == 0 || text[words[i - 1].end..words[i].start].contains(['.', '?', '!']);
+        for i in 0..words.len() {
+            if !opens(i) {
+                continue;
+            }
+            if let Some(p) = self.phrases.iter().find(|p| p.len() <= words.len() - i && p.iter().zip(&words[i..]).all(|(a, b)| *a == b.word)) {
+                return Scan { rest: Some(after(words[i + p.len() - 1].end)), distance: Some(0) };
+            }
+            if self.bare && self.custom.is_some() && self.names.contains(&words[i].word) && !words.get(i + 1).is_some_and(|w| ABOUT.contains(&w.word.as_str())) {
+                return Scan { rest: Some(after(words[i].end)), distance: Some(0) };
+            }
+        }
         for i in 0..words.len().saturating_sub(1) {
             let w = &words[i];
             if !GREETINGS.contains(&w.word.as_str()) {
@@ -98,25 +146,22 @@ impl WakeWord {
             if !text[w.end..words[i + 1].start].chars().all(|c| c == ' ' || c == ',') {
                 continue;
             }
-            let mut candidates = vec![(words[i + 1].word.clone(), words[i + 1].end, self.allowed_edits())];
+            let mut candidates = vec![(words[i + 1].word.clone(), words[i + 1].end, 0)];
             // Split in two ("Roam ies"): joined, it must be a closer match.
             if i + 2 < words.len() {
-                candidates.push((words[i + 1].word.clone() + &words[i + 2].word, words[i + 2].end, self.allowed_edits() - 1));
+                candidates.push((words[i + 1].word.clone() + &words[i + 2].word, words[i + 2].end, 1));
             }
-            for (name, end, allowed) in candidates {
-                let d = self.distance(&name);
-                closest = Some(closest.map_or(d, |c| c.min(d)));
-                if (d as i64) <= allowed && self.plausible(&name) && at_start {
-                    let rest = text[end..].trim_start_matches(|c: char| !c.is_alphanumeric());
-                    return Scan { rest: Some(rest.trim().to_string()), distance: Some(d) };
+            for (heard, end, stricter) in candidates {
+                for name in &self.names {
+                    let d = edits(&heard, name);
+                    closest = Some(closest.map_or(d, |c| c.min(d)));
+                    if (d as i64) <= self.allowed_edits(name) - stricter && self.plausible(&heard, name) && at_start {
+                        return Scan { rest: Some(after(end)), distance: Some(d) };
+                    }
                 }
             }
         }
         Scan { rest: None, distance: closest }
-    }
-
-    fn distance(&self, word: &str) -> usize {
-        self.names.iter().map(|n| edits(word, n)).min().unwrap_or(usize::MAX)
     }
 }
 
@@ -263,5 +308,45 @@ mod tests {
         check(&w, "Hey Roamies, open Mail", Some("open Mail"));
         check(&w, "Hey Jarvis", None);
         assert!(w.set_name(None));
+    }
+
+    #[test]
+    fn several_names_and_phrases() {
+        let list = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut w = WakeWord::default();
+        assert!(!w.set_names(&list(&["Bob", "a b"]), true));
+        check(&w, "Hey Roamies", Some(""));
+        assert!(w.set_names(&list(&["Jarvis", "Friday", "wake up buddy", "Yo Jarvis", "Al"]), false));
+        for (text, want) in [
+            ("Hey Jarvis, open Notes", Some("open Notes")),
+            ("Hey Friday, what's next?", Some("what's next?")),
+            ("Hey Jervis", Some("")),
+            ("Wake up, buddy. What's on today?", Some("What's on today?")),
+            ("yo Jarvis lights off", Some("lights off")),
+            ("Jarvis, open Notes", None),
+            ("I said wake up buddy", None),
+            ("Hey Al", None),
+            ("Hey Roamies", None),
+        ] {
+            check(&w, text, want);
+        }
+        assert!(w.set_names(&list(&["Jarvis", "Friday"]), true));
+        for (text, want) in [
+            ("Jarvis", Some("")),
+            ("Jarvis, open Notes.", Some("open Notes.")),
+            ("Friday lights off", Some("lights off")),
+            ("Right. Jarvis, stop", Some("stop")),
+            ("Hey Jarvis lights off", Some("lights off")),
+            ("Jarvis is great", None),
+            ("Jarvis isn't working", None),
+            ("I asked Jarvis about it", None),
+            ("Jervis open Notes", None),
+            ("", None),
+        ] {
+            check(&w, text, want);
+        }
+        assert!(w.set_names(&list(&["wake up buddy"]), true));
+        check(&w, "wake up buddy", Some(""));
+        check(&w, "Hey Jarvis", None);
     }
 }

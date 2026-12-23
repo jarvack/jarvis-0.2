@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { wakeName } from '../wakename.mjs';
+import { wakeName, wakeNames } from '../wakename.mjs';
 import { pauseSeconds } from '../pause.mjs';
 import { SETTINGS } from '../dash.mjs';
 import { LIVE_WAIT, liveLine, saysGoodbye, wantsLive } from '../live.mjs';
@@ -40,12 +40,12 @@ assert.ok(LIVE_WAIT >= 3 && LIVE_WAIT <= 15, 'within what the voice helper allow
     const sent = [];
     vm.runInNewContext(`${ready}\nonVoice({ type: 'voice_ready' })`, {
       config: { voice: true, wakeWord: true, wakeName: 'Jarvis', mic: 'USB' }, WAKE_OK: true, VOICE_OK: true,
-      NEEDS_MODEL: true, MAC: false, MODEL_DIR: 'model', wakeName, pauseSeconds, SETTINGS, voiceReady: () => true, notchMode: () => 'off', wakeHeld, voiceIdConfig() {}, send: m => sent.push(m),
+      NEEDS_MODEL: true, MAC: false, MODEL_DIR: 'model', wakeName, wakeNames, pauseSeconds, SETTINGS, voiceReady: () => true, notchMode: () => 'off', wakeHeld, voiceIdConfig() {}, send: m => sent.push(m),
     });
     assert.deepEqual(sent.map(m => m.type), [...(wakeHeld ? ['wake_hold'] : []), 'voice_mic', 'voice_config', 'pill']);
     assert.equal(sent.find(m => m.type === 'voice_mic').id, 'USB');
     const settings = sent.find(m => m.type === 'voice_config');
-    assert.ok(settings.enabled && settings.wake && settings.wakeName === 'Jarvis');
+    assert.ok(settings.enabled && settings.wake && settings.wakeName === 'Jarvis' && settings.wakeNames[0] === 'Jarvis' && settings.wakeBare === false);
   }
   const panel = rd('../../../panel/panel.js');
   assert.match(panel, /toggle\('Live conversation', needs\(v\.wake \? 'Say the wake word/, 'the wake word is offered wherever there is one, not only on a Mac');

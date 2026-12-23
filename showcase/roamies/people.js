@@ -168,31 +168,6 @@
         rows: ['....Hh', '...zzz', '..zsSS', '..zs11', '..zs10', '..zs10', '..zs11', '..zsss', '...zzz'],
       },
     },
-    // Ken Kai, who made Jarvis (shown on the About page, not a look): a textured dark fringe over faded sides,
-    // and a hoodie with its drawstrings.
-    ken: {
-      L: {
-        w: 29, cy: 14, fade: 5, eye: [2, 12], mouth: 18,
-        patch: [[0, 10, 'hh.h'], [0, 16, 'h.hh'], [1, 9, 'hhhHhhh'], [7, 15, 'shh'], [8, 16, 'h']],
-        rows: [
-          '...............', '.........hhhhhh', '.......hhhhhhhh', '......hhhhHHhhh', '.....hhhhhhhhhh', '.....Hhhhhhhhhh',
-          '.....HHhhhhhhhh', '.....HHhshhshhh', '.....HHssshssss', '.....Hsssssssss', '.....zsssssssss', '....zzsssssssss',
-          '....zzsssssssss', '....zzsssssssss', '.....zsssssssss', '......sssssssss', '......sssssssss', '.......ssssssss',
-          '.......ssssssss', '........sssssss', '..........sssss', '............sss', '............zss', '............zss',
-          '........cccccCz', '.....CCCCCcccCc', '...CCCCCCCCCwCC', '..CCCCCCCCCCwCC', '.CCCCCCCCCCCwCC', 'CCCCCCCCCCCCkCC',
-        ],
-      },
-      S: {
-        w: 17, cy: 8, fade: 3, eye: [2, 8], mouth: 11,
-        patch: [[0, 5, 'h.h'], [0, 10, 'h'], [4, 9, 'sh']],
-        rows: ['.........', '....hhhhh', '...hhhHhh', '..Hhhhhhh', '..Hhhshhs', '..Hssssss', '..sssssss', '.zsssssss', '.zsssssss', '..sssssss', '..sssssss', '...ssssss', '....sssss', '......sss', '.......zs', '...CCcccz', 'CCCCCCCwC'],
-      },
-      X: {
-        w: 11, cy: 4, fade: 1, eye: [1, 3], mouth: 5,
-        patch: [[0, 3, 'h.hh']],
-        rows: ['......', '.hhhhh', '.Hhshh', '.sssss', 'zsssss', '.sssss', '..ssss', '...zss', '..CCwC'],
-      },
-    },
   };
   // Mirror the half rows once. w is the whole width (odd, so there's a centre column).
   for (const who in ART) for (const sz in ART[who]) {
@@ -231,11 +206,6 @@
       L: { open: ['44', '44', '44'], wide: ['43', '44', '44', '44', '43'], shut: ['..', '..', '33'], happy: ['..', '3.', '.3'], dizzy: ['3.', '.3', '3.'], sleepy: ['..', '..', '22'], angry: ['..', '44', '..'], sad: ['..', '..', '33', '22'] },
       S: { open: ['3', '4', '3'], wide: ['4', '4', '4', '4'], shut: ['.', '3'], happy: ['.', '4'], dizzy: ['3', '4'], sleepy: ['.', '.', '2'], angry: ['.', '4'], sad: ['.', '.', '3'] },
       X: { open: ['4'], wide: ['4'], shut: ['2'], happy: ['4'], dizzy: ['4'], sleepy: ['2'], angry: ['4'], sad: ['2'] },
-    },
-    ken: {
-      L: { open: ['000', '040'], wide: ['000', '040', '000'], shut: ['...', '000'], happy: ['.0.', '0.0'], dizzy: ['0.0', '.0.', '0.0'], sleepy: ['...', '000'] },
-      S: { open: ['0', '0'], wide: ['0', '0', '0'], shut: ['.', '0'], happy: ['0'], dizzy: ['0'], sleepy: ['.', '0'] },
-      X: { open: ['0', '0'], wide: ['0', '0'], shut: ['.', '0'], happy: ['0'], dizzy: ['0'], sleepy: ['.', '0'] },
     },
     adrian: {
       L: { open: ['000', '040'], wide: ['000', '040', '000'], shut: ['...', '000'], happy: ['.0.', '0.0'], dizzy: ['0.0', '.0.', '0.0'], sleepy: ['...', '000'] },
@@ -689,16 +659,7 @@
     if (who === 'classic') jelly(p, a);
     else if (who === 'glayos') surveyor(p, a);
     else if (who === 'ultren') sentinel(p, a);
-    else if (who === 'ken') {
-      c.rotate(a.tilt);
-      if (!pen) {
-        p.draw('M-93 89Q-89 51 -29 48L0 59L29 48Q89 51 93 89Q0 100 -93 89Z', wave, mint, a.edge);
-        p.line('M-45 57L-12 91M45 57L12 91M-32 66V82M32 66V82', teal, 5);
-      }
-      p.draw('M-56 -31C-56 -94 56 -94 56 -31L53 13Q43 46 0 56Q-43 46 -53 13Z', skin, dark, a.edge);
-      p.draw('M-58 -3L-68 -37L-56 -64L-66 -73L-31 -77L-17 -92L7 -84L31 -93L38 -80L68 -66L57 -51L63 -17L43 -32L36 -19L17 -40L4 -21L-4 -38L-27 -18L-30 -34Z', wave, mint, a.edge);
-      p.line('M-37 -57Q-12 -76 25 -67', strand, 7); expression(p, a, who);
-    } else portraiture(p, a, who);
+    else portraiture(p, a, who);
     c.restore();
   }
 
@@ -767,13 +728,13 @@
       stamp(G, E, x - ex + lx, ey, true);
       // Brows (where no hair covers them), from the agent's pose or the act.
       const brow = st.brow;
-      if (size !== 'X' && !a.oneEye && (brow || who === 'adrian' || who === 'ken')) {
+      if (size !== 'X' && !a.oneEye && (brow || who === 'adrian')) {
         const by = ey - (size === 'L' ? 2 : 1) - (brow === 'raised' ? 1 : 0), bw = size === 'L' ? 4 : 2;
         for (const s of [1, -1]) for (let i = 0; i < bw; i++) {
           const bx = x + s * (ex + i) + lx;
           const yy = by + ((brow === 'angry' || brow === 'determined') && i === 0 ? 1 : brow === 'sad' && i === bw - 1 ? 1 : 0);
           if (get(G, bx, yy) < 2) continue;
-          set(G, bx, yy, who === 'adrian' || who === 'ken' ? 1 : 2 - (brow ? 1 : 0));
+          set(G, bx, yy, who === 'adrian' ? 1 : 2 - (brow ? 1 : 0));
         }
       }
       // Blush: always for the anime girl, when happy for Sarah.
@@ -820,5 +781,5 @@
   });
 
   R.classic = person('classic');
-  R.people = { anime: person('anime'), sarah: person('sarah'), adrian: person('adrian'), rita: person('rita'), ultren: person('ultren'), glayos: person('glayos'), ken: person('ken') };
+  R.people = { anime: person('anime'), sarah: person('sarah'), adrian: person('adrian'), rita: person('rita'), ultren: person('ultren'), glayos: person('glayos') };
 })();

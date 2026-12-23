@@ -1,6 +1,52 @@
 {
   "updates": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Texts",
+          "text": "Your iPhone's texts through Phone Link. \"Text Mauricio I'm on my way\", then say yes."
+        },
+        {
+          "kind": "new",
+          "title": "Texts read and summed up",
+          "text": "I tell you who wrote and what, and can boil a pile of them down to a few lines."
+        },
+        {
+          "kind": "new",
+          "title": "Calls",
+          "text": "\"Call\" and a name puts the number in Phone Link, ready for you to press call."
+        },
+        {
+          "kind": "new",
+          "title": "Protection",
+          "text": "Runs the antivirus built into Windows. Say \"scan for viruses\" or \"scan my downloads\"."
+        },
+        {
+          "kind": "new",
+          "title": "More than one wake word",
+          "text": "As many names as you like, short phrases too, and \"Jarvis\" with no \"hey\"."
+        },
+        {
+          "kind": "new",
+          "title": "What I call you",
+          "text": "Make a list and I go round it. Or just say \"call me boss\"."
+        },
+        {
+          "kind": "improved",
+          "title": "A simpler editor",
+          "text": "Say what to change, or press one of a few buttons. The sliders are under All the tools."
+        },
+        {
+          "kind": "improved",
+          "title": "About",
+          "text": "It says Jack and Borman Industries now."
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-23",
       "items": [
@@ -1541,22 +1587,6 @@
           "kind": "fixed",
           "title": "Saving temp files on Windows",
           "text": "A safety check wrongly blocked saving temp files on Windows. Fixed."
-        }
-      ]
-    },
-    {
-      "version": "0.1.29",
-      "date": "2026-11-08",
-      "items": [
-        {
-          "kind": "improved",
-          "title": "Sharper pointing",
-          "text": "Rings now fit what's on screen exactly, and Jarvis finds even single letters."
-        },
-        {
-          "kind": "improved",
-          "title": "Marks every match",
-          "text": "Ask where something is and Jarvis marks every spot it shows up, not just one."
         }
       ]
     }

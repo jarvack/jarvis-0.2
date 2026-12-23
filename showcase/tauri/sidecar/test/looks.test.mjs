@@ -46,8 +46,8 @@ for (const [, id, label] of looks) assert.ok(guide.includes(`['${id}', '${label}
   assert.match(set, /v\.say\(LOOK_GREETINGS\[l\]\)/);
   // Each talks its own way, in the full prompt and in Lite mode, and the prompt names every look.
   assert.deepEqual(Object.keys(obj(side, 'LOOK_STYLE')), looks.map((m) => m[1]), 'a talking style for every look');
-  assert.match(side, /Personality: \$\{LOOK_STYLE\[config\.look\] \?\? LOOK_STYLE\.classic\}/);
-  assert.match(side, /style: LOOK_STYLE\[config\.look\]/);
+  assert.match(side, /Personality: \$\{lookStyle\(\)\}/);
+  assert.match(side, /style: lookStyle\(\)/);
   assert.match(side, /your name and your voice: \$\{LOOKS\.slice\(0, -1\)/);
 }
 
@@ -79,8 +79,7 @@ console.warn = warn;
 assert.deepEqual(warns, [], 'every sprite row is half or whole width');
 const P = window.Roamie.people;
 const th = () => 0.5;
-// ken: Ken Kai, on the About page (drawn the same way, though not a look you can pick).
-for (const who of ['anime', 'sarah', 'adrian', 'rita', 'ultren', 'glayos', 'ken']) for (const size of ['default', 'small', 'cursor']) for (const state of [{}, { mode: 'talk', voice: 0.9 }, { happy: 1 }, { open: 0 }, { dizzy: 1 }, { sleepy: 1 }, { act: 'hype', actA: 0.2 }, { act: 'upset', actA: 0.1 }]) {
+for (const who of ['anime', 'sarah', 'adrian', 'rita', 'ultren', 'glayos']) for (const size of ['default', 'small', 'cursor']) for (const state of [{}, { mode: 'talk', voice: 0.9 }, { happy: 1 }, { open: 0 }, { dizzy: 1 }, { sleepy: 1 }, { act: 'hype', actA: 0.2 }, { act: 'upset', actA: 0.1 }]) {
   const cells = [];
   const k = { put: (x, y, l) => { assert.ok(Number.isInteger(x) && Number.isInteger(y) && l >= 0 && l <= 4, `${who} ${size} cell`); cells.push([x, y]); }, L: 4, th };
   const st = { t: 1, mode: null, voice: null, act: null, actA: 0, open: 1, look: [0.5, -0.3], vx: 0, sq: 0, wide: 0, dizzy: 0, happy: 0, sleepy: 0, mouth: null, brow: null, ...state };
@@ -89,7 +88,6 @@ for (const who of ['anime', 'sarah', 'adrian', 'rita', 'ultren', 'glayos', 'ken'
   const span = Math.max(...cells.map(([x]) => x)) - Math.min(...cells.map(([x]) => x));
   assert.ok(span < (size === 'default' ? 40 : 24), `${who} ${size} stays its size (${span})`);
 }
-assert.ok(!looks.some((m) => m[1] === 'ken'), 'Ken is not a pickable look');
 console.log('looks tests: passed');
 
 // Regression: a selected stage canvas showed as a grey box around the Jarvis (WebKit tints selected canvases).
@@ -147,7 +145,7 @@ assert.match(side, /const id = raw == null \? null : fishVoiceId\(raw\);/);
   const art = { ...R.people, classic: R.classic, jarvis: R.jarvis };
   for (const size of [88, 44, 26]) {
     const portraits = new Set();
-    for (const id of [...looks.map((m) => m[1]), 'ken']) {
+    for (const id of looks.map((m) => m[1])) {
       const calls = [];
       function gradient(...args) {
         assert.ok(args.every(Number.isFinite), `${id} ${size} gradient bounds`);
@@ -168,7 +166,7 @@ assert.match(side, /const id = raw == null \? null : fishVoiceId\(raw\);/);
         else art[id].body({ ctx }, 50, 50, size / 2, st);
         assert.equal(depth, 0, `${id} restores the canvas`);
         assert.ok(calls.some(([op]) => op === 'fill' || op === 'stroke'), `${id} ${size} draws`);
-        if (Object.keys(state).length === 0 && id !== 'ken') portraits.add(JSON.stringify(calls));
+        if (Object.keys(state).length === 0) portraits.add(JSON.stringify(calls));
       }
     }
     assert.equal(portraits.size, looks.length, `distinct art for all looks at ${size}px`);

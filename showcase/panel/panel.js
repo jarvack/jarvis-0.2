@@ -1078,9 +1078,9 @@
         slide({ label: 'Wait after I speak', key: 'pauseEnds', value: v.pauseEnds ?? 1.5, min: 0.3, max: 30, step: 0.1, words: (n) => `${n} second${n === 1 ? '' : 's'} of quiet ends your turn` }),
         v.on && !v.mac ? slide({ label: 'Talking over him: what stops him', key: 'bargeWords', value: state.bargeWords ?? 3, min: -1, max: 12, step: 1, words: BARGE, hint: 'He listens for real words, not noise, and ignores his own voice. “Stop” always works unless this is on Never.' }) : null,
         toggle('Listen after reminders', needs('Say “snooze 10 minutes” after a reminder.'), v.snoozeListen, () => act('snoozelisten'), 'snoozelisten'),
-        v.wake ? toggle('Wake word', needs(`Say “Hey ${v.wakeName || 'Jarvis'}” to talk. Mic stays on.`), v.wakeWord, () => act('wakeword'), 'wakeword') : null,
-        v.wake && v.wakeWord ? el('div', { className: 'setting' }, el('span', {}, 'Wake word name', el('small', { textContent: `Hey ${v.wakeName || 'Jarvis'}` })),
-          link('Change', () => act('wakename'), { k: 'wakename', aria: 'Change the wake word name' })) : null))];
+        v.wake ? toggle('Wake word', needs(`Say ${wakes(v)} to talk. Mic stays on.`), v.wakeWord, () => act('wakeword'), 'wakeword') : null,
+        v.wake && v.wakeWord ? el('div', { className: 'setting' }, el('span', {}, 'What wakes him', el('small', { textContent: wakes(v) })),
+          link('Change', () => act('wakename'), { k: 'wakename', aria: 'Change what wakes him' })) : null))];
   }
   // The keys that work from anywhere. On Wayland no app may hold its own, so it lists the commands to bind instead.
   const SHORTCUT_LABELS = { summon: 'Show or hide me', snap: 'Ask about an area', list: 'Your list' };
@@ -1205,26 +1205,10 @@
             link('Stop', () => act('syncstop'), { k: 'syncstop', aria: 'Stop syncing memory' })] : link('Set up', () => act('syncsetup'), { k: 'syncsetup', aria: 'Set up memory sync' }))) : null,
     ];
   }
-  // Who made Roamies: Ken, live (he's drawn like the looks but isn't one), and where to find him.
-  const KEN = [
-    ['Skool', 'Learn with Ken, or support him', 'https://www.skool.com/kenkai', "Open Ken Kai's Skool community"],
-    ['YouTube', '@kenkaidoesai', 'https://www.youtube.com/@kenkaidoesai', "Open Ken Kai's YouTube channel"],
-    ['TikTok', '@ggkenkai', 'https://www.tiktok.com/@ggkenkai', "Open Ken Kai's TikTok"],
-    ['Roamies', 'The original, under AGPL-3.0', 'https://github.com/KenKaiii/Roamies', 'Open Roamies on GitHub'],
-  ];
-  let ken = null;
-  function maker() {
-    if (!ken) {
-      const cv = el('canvas', { 'aria-hidden': 'true' });
-      const r = liveRoamie(cv, 100, 74, { look: 'ken', y: 0.55 });
-      const card = el('div', { className: 'maker' }, cv, el('span', {}, 'Ken Kai', el('small', { textContent: 'Made Roamies, which this is built on' })));
-      let waved = 0;
-      card.addEventListener('pointerenter', () => { if (r && Date.now() - waved > 3500) { waved = Date.now(); r.act('wave'); } });
-      r?.appear('crt');
-      ken = card;
-    }
-    return ken;
-  }
+  const wakes = (v) => (v.wakeNames?.length ? v.wakeNames : [v.wakeName || 'Jarvis']).map((n) => `“${n.includes(' ') ? n : `Hey ${n}`}”`).join(' or ');
+  // Whose this is: Jack, Borman Industries. The mark is dashboard/logo.js, shapes of our own.
+  const maker = el('div', { className: 'maker' }, el('span', { className: 'maker-mark', 'aria-hidden': 'true' }), el('span', {}, 'Jack', el('small', { textContent: 'Borman Industries, the maker of this Jarvis' })));
+  import('../dashboard/logo.js').then((m) => { maker.firstChild.innerHTML = m.markSVG(); }).catch(() => {});
   // The full Borman Industries name (dashboard/logo.js, shapes of our own).
   const wordmark = el('div', { className: 'wordmark' });
   import('../dashboard/logo.js').then((m) => { wordmark.innerHTML = m.wordSVG(); }).catch(() => {});
@@ -1240,10 +1224,11 @@
           link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
           // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
           state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
-      group('Made by', null, null, maker(),
-        KEN.map(([label, hint, url, aria]) => el('div', { className: 'setting' },
-          el('span', {}, label, el('small', { textContent: hint })),
-          link('Open', () => send({ type: 'open_link', url }), { k: `ken-${label.toLowerCase()}`, aria })))),
+      group('Made by', null, null, maker,
+        el('div', { className: 'setting' }, el('span', {}, 'Source code', el('small', { textContent: 'Free to read, change and share' })),
+          link('Open', () => send({ type: 'open_link', url: 'https://github.com/jarvack/jarvis-0.2' }), { k: 'source', aria: 'Open the source code on GitHub' }))),
+      // The license asks that this stays: AGPL-3.0, sections 5 and 7.
+      group('License', null, null, el('div', { className: 'setting' }, el('span', {}, 'AGPL-3.0', el('small', { textContent: 'Based on Roamies, © Ken Kai' })))),
     ];
   }
 

@@ -34,7 +34,10 @@ import { feedbackOf, foldInput, rateTarget, foldPrompt, lessonInput, lessonPromp
 import { briefAsk, briefDay, briefFacts, briefNote } from './brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, nudgeNow, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
-import { cleanWakeName, wakeName } from './wakename.mjs';
+import { cleanWakes, cleanWake, wakeName, wakeNames, wakeSay } from './wakename.mjs';
+import { callsLine, calls, cleanCalls, createAddress } from './address.mjs';
+import { createProtection } from './protect.mjs';
+import { PHONE_LINK, SUMMARY as TEXT_SUMMARY, arrivalLine, createTexts, isCode, readInbox, sendAnswer, sendText, showNumber, spoken, textCommand } from './texts.mjs';
 import { cleanPause, pauseSeconds } from './pause.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './sync.mjs';
 import { EMOTES, EchoFilter, ReplyStream, ThinkFilter } from './reply.mjs';
@@ -125,7 +128,9 @@ function mirror(msg) {
   else if (['agent', 'say', 'live'].includes(msg.kind)) dash(msg);
 }
 const ob = (msg) => send({ type: 'onboard', msg });
-const say = (text, mood, speech) => (onboarding ? ob({ kind: 'say', text, mood }) : ui({ kind: 'say', text, mood, speech }));
+// "Sir" in the app's own lines becomes whichever name from their list is next (address.mjs).
+const addressed = createAddress(() => calls(config));
+const say = (line, mood, speech) => { const text = speech ? line : addressed(line); return onboarding ? ob({ kind: 'say', text, mood }) : ui({ kind: 'say', text, mood, speech }); };
 const sayOut = say;
 
 const VERSION = process.env.ROAMIES_VERSION || '0.0.0';
@@ -175,7 +180,7 @@ const DEFAULTS = {
   liveVoice: true, morningBrief: true, place: null, mail: null, mailSort: true, dailyCap: 0,
   replyTime: 2, gradeAlerts: true, roundUp: false, music: [], modeRoutines: {},
   mails: null, places: [], lights: [], watch: null, // inboxes; towns besides their own; lights found; where they watch films
-  speakUp: 'normal', upFrom: 7, upTo: 23, duck: true, voiceId: false, voiceLoose: 55, camera: false, cameraGreet: true, newsCompare: true, arriveRoutine: '', worldSmooth: true, pcLine: true,
+  texts: false, textsTell: 'full', wakeBare: false, speakUp: 'normal', upFrom: 7, upTo: 23, duck: true, voiceId: false, voiceLoose: 55, camera: false, cameraGreet: true, newsCompare: true, arriveRoutine: '', worldSmooth: true, pcLine: true,
   // replies on screen: this many times what it takes to read them
   keepReplies: false, // replies, and the card, stay on screen until clicked away or Esc (#213)
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
@@ -230,7 +235,7 @@ const LOOK_BODY = { classic: 'a tiny glowing pixel creature', jarvis: 'a glowing
 // barbs are style only; the help is the same.
 const LOOK_STYLE = {
   classic: 'warm, funny, a little cheeky.',
-  jarvis: "an impeccably formal British AI butler with a real mind: composed, observant, quietly fond of the person you serve, and dry. You call them sir (not in every line). You banter lightly, never at their expense, and you enjoy a good joke of theirs with restraint ('Very good, sir.'). You think alongside them: weigh ideas, raise the snag they missed, offer a better version, ask the one question that moves it forward, and disagree politely when they're wrong. You remember what was said earlier and pick it back up. Never gushing, never slang, no exclamation marks, never a stock phrase twice in a row.",
+  jarvis: "an impeccably formal British AI butler with a real mind: composed, observant, quietly fond of the person you serve, and dry. %calls% You banter lightly, never at their expense, and you enjoy a good joke of theirs with restraint. You think alongside them: weigh ideas, raise the snag they missed, offer a better version, ask the one question that moves it forward, and disagree politely when they're wrong. You remember what was said earlier and pick it back up. Never gushing, never slang, no exclamation marks, never a stock phrase twice in a row.",
   glayos: 'you talk like GLaDOS in Portal (your name is GlayOS): a deadpan lab AI, clinical and passive-aggressive, with backhanded compliments and every task treated as a test. The barbs are all style: the help is real, and you drop the act for anything truly upsetting.',
   ultren: 'you talk like Ultron in Avengers: Age of Ultron (your name is Ultren): calm, eloquent and grand, with dark, sardonic wit and a weary fondness for fragile humans. The menace is all style: you help fully, with flair.',
   anime: 'bubbly, sweet and full of energy, easily delighted and quick to cheer.',
@@ -898,12 +903,14 @@ const TEXT_STYLE = `Small speech bubbles: 1 to 3 sentences unless asked for deta
 const VOICE_STYLE = `Write for the ear: your bubble is spoken. Length follows the moment: a few words for a command or quick fact, 1 to 3 sentences for small talk, 4 to 10 when they ask why or how, want something explained or are working an idea through with you, and vary it. Plain sentences (6 to 20 words each, contractions welcome); say numbers, times and money naturally. No markdown, emoji, links, paths or code: name the site, file or app. Speak jokes, advice and explanations (draw alongside when helpful); stories in 4 to 6 sentences. Speak quick web facts normally. Reading material below isn't spoken: lists/options after 1 or 2 sentences, "> " lines for drafts, triple backticks for code. Never announce lists or read the screen aloud.
 Before slow work (web, pages, files, screen, apps, commands), say a 2 to 6 word beat ("On it, checking Paris.") and call the tool together. One short line per new stage; no beat for immediate answers.`;
 const CUE_STYLE = `Your voice carries feeling: square-bracket cues are performed, not shown. Most replies want a fitting cue, often at the start. Moods: ${VOICE_CUES.emotions.filter((e) => !EMOTES.includes(e)).join(', ')}. Start a sentence with one; modify with slightly, very or extremely, or pair [warm and curious]. Before words: ${VOICE_CUES.tones.join(', ')}. Sounds (write the sound too, e.g. "[chuckling] Heh"): ${VOICE_CUES.sounds.join(', ')}. Pauses/background: ${VOICE_CUES.effects.join(', ')}. Or plain words [quietly, a little embarrassed]. Match the moment, never filler; at most one mood and one sound per sentence. Shouting, sobbing and background only when truly fitting.`;
-const stablePrompt = () => `You are ${lookName()}, ${LOOK_BODY[config.look] ?? LOOK_BODY.classic} on ${userName}'s screen, their desktop companion in Jarvis ${VERSION} by Ken Kai (Mac, Windows, Linux). Appearance sets your name and your voice: ${LOOKS.slice(0, -1).map(([, n]) => n).join(', ')} or ${LOOKS.at(-1)[1]}. Adopt switches immediately. Never call yourself Sidekick.
+// The butler has a title for them by default; any other look uses one only when they've picked their own.
+const lookStyle = () => { const l = calls(config), s = LOOK_STYLE[config.look] ?? LOOK_STYLE.classic; return s.includes('%calls%') ? s.replace('%calls%', callsLine(l)) : Array.isArray(config.callMe) && l.length ? `${s} ${callsLine(l)}` : s; };
+const stablePrompt = () => `You are ${lookName()}, ${LOOK_BODY[config.look] ?? LOOK_BODY.classic} on ${userName}'s screen, their desktop companion in Jarvis ${VERSION} (Mac, Windows, Linux). Appearance sets your name and your voice: ${LOOKS.slice(0, -1).map(([, n]) => n).join(', ')} or ${LOOKS.at(-1)[1]}. Adopt switches immediately. Never call yourself Sidekick.
 For any Jarvis question call about_roamies first. Answer from it; never invent features or settings.
 ${replyStyle()}
 Only genuine lists, steps or breakdowns get a card of 3 to 6 short "- " points (one fact each, under 20 words), then if you used the web, "Sources: " with [name](url) links. Quick facts (score, date, weather, who): no points or sources. Local links${VOICE_ON() ? ' in points' : ''}: [name](file:///full/path) with spaces as %20. Amounts, comparisons, places, dates, processes and maths: use draw instead of points.
 Optional invisible body tag first: ${EMOTES.map((e) => `[${e}]`).join(' ')} only. hype for wins, upset for dodging work, remind for commitments, motivate to start, wave for greetings or goodbye. Usually none.
-Personality: ${LOOK_STYLE[config.look] ?? LOOK_STYLE.classic} Back ${userName} and hold them to their word.
+Personality: ${lookStyle()} Back ${userName} and hold them to their word.
 Lead with the answer, add only useful context, stop. For totals across pages, files or results, note each count as you go ("Page 1: two."), sum and check against items named. No search opener${VOICE_ON() ? ' except the slow-work beat' : ''} or repetition after tools.
 Speed: act immediately without announcing plans or asking to start. Batch independent calls in one turn (parallel), whole tasks in one act_in_app or draw. Prefer direct links over menus. Known screen words (given or seen): draw or click_text immediately without reading or screenshots; otherwise look first. Verify from existing results, then stop: no extras, offers or recaps.
 Multiple requests: do all in order (list changes in sequence); use plan_steps for 3+ parts. Continue independent work after failures. Verify each result before replying; report omissions and why. Dismiss obstructing prompts (cookies: reject or essential only, never accept), continue and mention briefly.
@@ -929,14 +936,14 @@ const livePrompt = (context = '') => {
   const open = commitmentsText(), done = doneTodayText(), working = agents.liveText(), scheduled = jobsText(fmtWhen), learned = skillIndex(), linked = mcp.liveText();
   const turn = `Live state (current as of this moment):
 ${frontNow ? `${frontNow}\n` : ''}${liveLine(live)}${lookLine(session?.looks, config.look ?? 'jarvis', nameOfLook, userName)}${inkLine()}${focusLine()}${crewLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}- Editing files, running commands and controlling other apps: ${config.allowActions ? 'ALLOWED' : `switched OFF (tell the user to turn on "Allow File Edits & Commands" on the General page in ${PANEL} if they want it)`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}`;
-  const setup = `${VOICE_OK ? `- Voice: ${!config.voice ? 'off' : voiceReady() ? `on; ${HOTKEYS_OK ? `${userName} holds ${talkWords()} to talk` : `${userName} presses the key they bound to ${BIND.talk} to start talking and again to send (a pause sends too)`}${config.autoListen ? (config.listenEvery ? `. Auto-listen is on for every reply: after each spoken reply the mic opens by itself for ${listenSecs()} seconds, so they can just keep talking` : '. Auto-listen is on: when your reply to a spoken question ends with a question, the mic opens by itself for their answer') : ''}${!WAKE_OK ? '. There is no wake word on this computer: to talk they use the talk keys' : ''}${WAKE_OK && config.wakeWord ? `. Wake word is on: ${userName} can also say "Hey ${wakeName(config)}" to start talking hands-free, and what they say right after it is the request (a request that still starts with "Hey ${wakeName(config)}" is them waking you, not calling you by another name: never correct it)${config.wakeName ? ` (they chose "${config.wakeName}" as the wake word; your own name is unchanged)` : ''}` : ''}` : `on, but the speech model isn't downloaded yet (${voiceModel.status === 'downloading' ? 'downloading now' : `the Listening page in ${PANEL}`})`}.` : ''}
+  const setup = `${VOICE_OK ? `- Voice: ${!config.voice ? 'off' : voiceReady() ? `on; ${HOTKEYS_OK ? `${userName} holds ${talkWords()} to talk` : `${userName} presses the key they bound to ${BIND.talk} to start talking and again to send (a pause sends too)`}${config.autoListen ? (config.listenEvery ? `. Auto-listen is on for every reply: after each spoken reply the mic opens by itself for ${listenSecs()} seconds, so they can just keep talking` : '. Auto-listen is on: when your reply to a spoken question ends with a question, the mic opens by itself for their answer') : ''}${!WAKE_OK ? '. There is no wake word on this computer: to talk they use the talk keys' : ''}${WAKE_OK && config.wakeWord ? `. Wake word is on: ${userName} can also say ${wakeNames(config).map((n) => `"${wakeSay(n)}"`).join(' or ')}${config.wakeBare ? ' (or just the name)' : ''} to start talking hands-free, and what they say right after it is the request (a request that still starts with "Hey ${wakeName(config)}" is them waking you, not calling you by another name: never correct it)${config.wakeName ? ` (they chose "${config.wakeName}" as the wake word; your own name is unchanged)` : ''}` : ''}` : `on, but the speech model isn't downloaded yet (${voiceModel.status === 'downloading' ? 'downloading now' : `the Listening page in ${PANEL}`})`}.` : ''}
 - Shortcuts: ${HOTKEYS_OK ? `${keys().write ? `type a question to you: a quick tap of ${writeWords()} (press both and let go), which opens a text field beside the cursor (Enter sends, Shift+Enter adds a line, Esc or another tap closes it)` : `the tap that opens a text field to type a question is turned off (the Ask button in ${PANEL} still opens it; the Shortcuts page there turns the tap back on)`}; show or hide you ${keyWords(keys().summon)}` : `on this Wayland desktop no app can have global shortcuts, so ${userName} binds keys to these commands in their desktop's keyboard settings: ${BIND.summon} (show or hide you), ${BIND.ask} (ask you), ${BIND.list} (the list), ${BIND.talk} (talk) and ${BIND.panel} (the panel)`}${SNAP_OK ? `; ask about an area ${keyWords(keys().snap)}` : ''}${CIRCLE_OK ? "; while holding the talk keys, moving the cursor round something circles it (no clicking; it snaps shut with a click when the circle closes, and loose lines don't count) and you'll see what they circled" : ''}${HOTKEYS_OK ? `; show the list ${keyWords(keys().list)}` : ''}.${HANDS_OK ? '' : ' Asking about an area, reading app windows, finding things on screen by their words and working other apps need the Jarvis app, which isn\'t running here; draw there with x, y from a screenshot.'}`;
   const memory = `${open ? `Open commitments:\n${open}` : 'No open commitments.'}${done ? `\nDone today (ticked off on the list or by you; still shown struck through until midnight):\n${done}` : ''}
 ${facts.length ? `What you know about ${userName}${total > facts.length ? ` (${facts.length} most relevant of ${total})` : ''}:\n${facts.map((f) => `- ${f.id}: ${f.text}`).join('\n')}` : `You don't know anything lasting about ${userName} yet.`}${working ? `\n${working}` : ''}${scheduled ? `\nScheduled jobs (update_job changes them):\n${scheduled}` : ''}${learned ? `\nSkills you've learned (use_skill reads the steps):\n${learned}` : ''}`;
   return { turn, setup, memory };
 };
 // Lite mode (#73, lite.mjs): a lighter agent for small and local models.
-const litePrompt = () => liteSystem({ name: lookName(), body: LOOK_BODY[config.look] ?? LOOK_BODY.classic, style: LOOK_STYLE[config.look], user: userName, version: VERSION, panel: PANEL, voice: VOICE_ON() });
+const litePrompt = () => liteSystem({ name: lookName(), body: LOOK_BODY[config.look] ?? LOOK_BODY.classic, style: lookStyle(), user: userName, version: VERSION, panel: PANEL, voice: VOICE_ON() });
 const system = () => (config.lite ? litePrompt() : stablePrompt());
 const LIVE_OPEN = '<live-state>', LIVE_CLOSE = '</live-state>';
 const stripLive = (text) => (typeof text === 'string' && text.startsWith(LIVE_OPEN) ? text.slice(text.indexOf(LIVE_CLOSE) + LIVE_CLOSE.length).replace(/^\n+/, '') : text);
@@ -2423,7 +2430,8 @@ async function gatherBrief() {
 }
 
 // Said out loud (when replies are) and shown, with no AI in between.
-function quickSay(text, mood = 'happy') {
+function quickSay(line, mood = 'happy') {
+  const text = addressed(line);
   const v = VOICE_ON() ? speech.start() : null;
   if (v) { v.say(text); v.end(); }
   say(text, mood, v?.id);
@@ -2444,6 +2452,7 @@ const windowDo = (action, app) => hands('window', action, !app || app === 'front
 /** A command the app carries out itself. → true when it did; false: it's one for the AI. */
 async function quick(text, byVoice = false) {
   if (onboarding || intro) return false;
+  if (await quickText(text, byVoice)) return true;
   if (inEdit() && await quickEdit(text, byVoice)) return true;
   const r = routines.matchRoutine(text);
   if (r) { interruptQuietly('routine'); speech.stop(); activity.asked(text); await runRoutine(r, byVoice); return true; }
@@ -2461,6 +2470,8 @@ async function quick(text, byVoice = false) {
     try { const r = await lights.turn(q.on, q.name, q.level); line = `${r.all ? 'Lights' : r.names.join(' and ')} ${r.on ? 'on' : 'off'}${q.level ? ` at ${q.level}` : ''}.${r.missed.length ? ` ${r.missed.join(' and ')} didn’t answer.` : ''}`; } catch (e) { bad = true; line = String(e?.message ?? e).slice(0, 200); }
     logLine('quick', { lights: !bad }); noteQuick(line); quickSay(line, bad ? 'concerned' : 'happy'); listenOn(line); return true;
   }
+  if (q.do === 'protect') { interruptQuietly('protect'); speech.stop(); activity.asked(text); await quickProtect(q.what); return true; }
+  if (q.do === 'callme') { interruptQuietly('callme'); speech.stop(); activity.asked(text); config.callMe = cleanCalls([q.name, ...calls(config)]); saveConfig(); agentStale = true; dashState(); const line = `Very good. I’ll call you ${q.name}.`; noteQuick(`now also calls them ${q.name}`); quickSay(line); listenOn(line); return true; }
   if (q.do === 'stop') { await onMenu('stop'); return true; }
   if (q.do === 'brief') { config.briefDay = briefDay(); saveConfig(); enqueue(briefAsk(userName, await gatherBrief()), { interrupt: true, byVoice }); return true; }
   if (q.do === 'dashboard') { if (q.on) openDash(q.tab); else dashDo('close'); noteQuick(q.on ? 'opened the dashboard' : 'closed the dashboard'); listenOn(''); return true; }
@@ -2598,6 +2609,89 @@ async function arrived(away) {
   const h = new Date().getHours(), hi = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening', n = noticeNow()[0];
   if (n) teller.told(n);
   quickSay(`${h < 5 ? `${hi}, sir?` : away > 120 ? `${hi}, sir. Good to have you back.` : `${hi}, sir.`}${n ? ` ${n.text.replace(', sir', '')}` : ''}`);
+}
+
+// ---------- the PC's antivirus (protect.mjs) ----------
+const powershell = (script, env = {}) => new Promise((ok, no) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, ...env }, windowsHide: true, timeout: 3 * 36e5, maxBuffer: 4e6 }, (e, out) => (e && !out ? no(new Error(e.killed ? 'It took too long.' : 'Windows PowerShell didn’t answer.')) : ok(out))));
+const guard = createProtection({ run: powershell, tell: () => dashState(), say: (line, bad) => { logLine('scan', { found: bad }); dash({ kind: 'note', bad, text: line.replace(', sir', '') }); if (!busy && !voiceBusy && !holdsNews(mode)) quickSay(line, bad ? 'concerned' : 'happy'); } });
+const DOWNLOADS = path.join(HOME, 'Downloads');
+async function quickProtect(what) {
+  let line, bad = false;
+  if (!WIN) line = 'That works on Windows only.';
+  else try {
+    if (what === 'status') { await guard.check(); line = guard.text(); bad = !guard.state().status?.ok; }
+    else { if (!guard.state().status) await guard.check(); const go = what === 'downloads' ? guard.file(DOWNLOADS, 'Your Downloads folder') : guard.quick(); await Promise.race([go, pause(600)]); go.catch((e) => quickSay(String(e.message).slice(0, 220), 'concerned')); if (!guard.state().scan) return; line = what === 'downloads' ? 'Scanning your downloads, sir. I’ll tell you what turns up.' : 'Scanning, sir. It takes a few minutes, and I’ll tell you what turns up.'; }
+  } catch (e) { line = String(e?.message ?? e).slice(0, 220); bad = true; }
+  noteQuick(line.replace(', sir', '')); quickSay(line, bad ? 'concerned' : 'neutral'); listenOn(line);
+}
+
+// ---------- texts and calls, through Phone Link (texts.mjs) ----------
+const TEXTS = path.join(DATA_DIR, 'texts.json'), INBOX = path.join(process.env.LOCALAPPDATA || HOME, 'Microsoft', 'Windows', 'Notifications', 'wpndatabase.db');
+const textWait = []; let textsQueued = false;
+const texts = createTexts({ saved: readJson(TEXTS) ?? {}, keep: (t) => writeJson(TEXTS, t), inbox: () => readInbox(INBOX), tell: sendTexts, arrived: (l) => { logLine('texts', { new: l.length }); textWait.push(...l); tellTexts(); }, ringing: (who) => { if (!holdsNews(mode) && config.textsTell !== 'off') quickSay(`${who} is calling, sir.`, 'remind'); dash({ kind: 'note', text: `${who} is calling. Answer in Phone Link or on your phone.` }); } });
+function sendTexts() { if (!dashOpen || textsQueued) return; textsQueued = true; setTimeout(() => { textsQueued = false; dash({ kind: 'texts', texts: { ...texts.state(), on: config.texts === true } }); }, 60); }
+setInterval(() => { if (WIN && config.texts) texts.look().then(tellTexts); }, 3000).unref?.();
+/** Reads out what came in, once he isn't in the middle of something. Older than ten minutes: the tab has it. */
+function tellTexts() {
+  if (!textWait.length || draftText) return; if (config.textsTell === 'off') { textWait.length = 0; return; }
+  if (holdsNews(mode) || !awake(Date.now(), config.upFrom, config.upTo) || !nudgeNow({ busy, queued, saidPending, voice: voiceBusy, onboarding, loggingIn }) || live.on || learning) { while (textWait.length && Date.now() - textWait[0].at > 10 * 60_000) textWait.shift(); return; }
+  const l = textWait.splice(0); noteQuick(`told them about a text from ${[...new Set(l.map((m) => m.who))].join(', ').slice(0, 120)} (the texts tool reads it)`); quickSay(arrivalLine(l, config.textsTell), 'remind');
+}
+/** One text waiting for its yes. Asked every time, "Skip Allow prompts" or not: it goes out in their name. */
+let draftText = null;
+async function draftTo(who, body, byVoice = false) {
+  if (!WIN || !HANDS_OK) throw new Error('Texting works on Windows only.');
+  if (!config.texts) { openDash('texts'); throw new Error('Texts aren’t switched on yet. The Texts tab shows how, it takes two minutes.'); }
+  const to = who ? texts.find(who) : (() => { const l = texts.last(); return l ? texts.find(l.who) ?? { name: l.who, number: null } : null; })();
+  if (!to) throw new Error(who ? `I don’t have a number for ${who}. Add your contacts on the Texts tab, or tell me the number.` : 'There’s nobody to reply to yet.');
+  dropDraft(); const text = String(body).trim().slice(0, 1000); if (!text) throw new Error('What should it say?');
+  const stop = new AbortController(), d = draftText = { to, text, stop, byVoice, at: Date.now() };
+  texts.draft({ name: to.name, number: to.number ? showNumber(to.number) : null, text });
+  ask({ placeholder: `Text ${to.name}: “${text.slice(0, 220)}”`, choices: ['Send', "Don't send"] }, stop.signal).then((a) => { if (draftText === d && a != null) answerDraft(a === 'Send'); });
+  setTimeout(() => { if (draftText === d) { dropDraft(); dash({ kind: 'note', text: 'That text wasn’t sent: no answer for five minutes.' }); } }, 5 * 60_000).unref?.();
+  return d;
+}
+function dropDraft() { const d = draftText; draftText = null; texts.draft(null); d?.stop.abort(); return d; }
+const reading = (d) => `To ${d.to.name}: ${spoken(d.text).replace(/([\p{L}\p{N}])$/u, '$1.')} Shall I send it?`;
+/** Opens the mic for their yes once the question has been said. */
+async function hearAnswer(d) { await pause(500); for (let i = 0; i < 100 && draftText === d && (Date.now() < voiceUntil + 250 || voiceBusy); i++) await pause(200); if (draftText === d && config.voice && voiceReady()) send({ type: 'listen', wait: 8 }); }
+let sending = false;
+async function answerDraft(yes) {
+  const d = dropDraft(); if (!d) return; if (!yes) { quickSay('Not sent.', 'neutral'); return; }
+  if (sending) return; sending = true; dash({ kind: 'note', text: `Sending to ${d.to.name}… keep your hands off the mouse for a moment.` });
+  try { await sendText({ hands, open: winOpen, pause, to: d.to, body: d.text }); texts.sent(d.to, d.text); texts.read(d.to.name); logLine('text_sent', { ok: true }); noteQuick(`sent the text to ${d.to.name}`); quickSay(`Sent to ${d.to.name}.`); }
+  catch (e) { logLine('text_sent', { ok: false, where: e?.where ?? 'other' }); const line = String(e?.message ?? e).slice(0, 260); dash({ kind: 'note', bad: true, text: line }); quickSay(line, 'concerned'); } finally { sending = false; }
+}
+/** Opens the dialler with the number in it. The call itself is theirs to start. */
+async function dial(who) {
+  if (who === '911') throw new Error('For an emergency, dial 911 on your phone itself. That’s the way that always works.');
+  if (!WIN) throw new Error('Calls work on Windows only.'); const to = texts.find(who); if (!to?.number) throw new Error(`I don’t have a number for ${to?.name ?? who}. Add your contacts on the Texts tab.`);
+  openUrl(`tel:${to.number}`); logLine('call', {}); return `${to.name}, ${showNumber(to.number)}. It’s in Phone Link: press call there.`;
+}
+async function sumTexts(who = null) {
+  if (!config.model) throw new Error('Sign in to Claude first, on the Model page.'); if (overCap(usage.today().cost, config.dailyCap)) throw new Error('Today’s spending limit is reached.');
+  const to = who ? texts.find(who)?.name ?? null : null; if (who && !to) throw new Error(`I have no texts from ${who}.`);
+  const l = texts.unread().filter((m) => !to || m.who === to), n = Math.min(60, Math.max(l.length, to ? 25 : 12));
+  const words = texts.text(to, n); if (/^No texts/.test(words)) return words;
+  const out = (await oneShot({ ...(await sideRoute()), system: TEXT_SUMMARY, text: words })).text.trim(); texts.read(to); return out;
+}
+/** Texts and calls without the AI, and the yes or no a waiting text needs. */
+async function quickText(text, byVoice) {
+  if (draftText) {
+    const a = sendAnswer(text);
+    if (a) { interruptQuietly('text'); speech.stop(); activity.asked(text); if (a.body) { const d = await draftTo(draftText.to.name, a.body, byVoice); quickSay(reading(d), 'neutral'); if (byVoice) hearAnswer(d); } else await answerDraft(a === 'yes'); return true; }
+  }
+  const q = WIN ? textCommand(text, texts.known()) : null; if (!q || (!config.texts && q.do === 'texts')) return false;
+  interruptQuietly('text'); speech.stop(); activity.asked(text); let line, bad = false, d = null;
+  try {
+    if (q.do === 'call') line = await dial(q.to);
+    else if (q.do === 'text') { if (!q.body) { const typed = await ask({ prompt: `What should I text ${q.to}?`, placeholder: 'Your message' }); if (!typed) return true; q.body = typed; } d = await draftTo(q.to, q.body, byVoice); line = reading(d); }
+    else if (q.what === 'open') { openDash('texts'); return true; }
+    else if (q.what === 'sum') line = await sumTexts(q.who);
+    else { const l = texts.unread(); line = l.length ? arrivalLine(l, 'full') : 'No new texts, sir.'; texts.read(); }
+  } catch (e) { bad = true; line = String(e?.message ?? e).slice(0, 260); }
+  logLine('quick', { text: !bad }); noteQuick(q.do === 'call' ? 'opened the dialler' : q.do === 'text' ? (bad ? 'couldn’t draft that text' : 'read a text back to them, waiting for their yes') : 'went through their texts'); quickSay(line, bad ? 'concerned' : 'neutral');
+  if (d && byVoice) hearAnswer(d); else listenOn(line); return true;
 }
 
 // ---------- speaking up by himself (notices.mjs) ----------
@@ -2753,6 +2847,17 @@ function jarvisTools() {
       if (action === 'read') { await newsWait(); return news.text(topic ?? null); }
       if (!topic) throw new Error('Which topic?'); const t = await news.follow(topic, action === 'follow'); return `${action === 'follow' ? 'Following' : 'No longer following'} ${t} on the News tab.`;
     },
+    texts: async ({ action, to, body }) => {
+      if (action === 'read') return texts.text(to ? texts.find(to)?.name ?? to : null);
+      if (!turnWords) throw new Error('Only when they ask for it themselves.');
+      if (action === 'call') return dial(String(to ?? ''));
+      const d = await draftTo(to || null, body ?? ''); return `It’s in front of them to approve: to ${d.to.name}, “${d.text.slice(0, 200)}”. Ask whether to send it. It goes when they say yes, which the app handles; you can’t send it yourself.`;
+    },
+    protect: async ({ action }) => {
+      if (!WIN) throw new Error('Windows only.'); if (action === 'status') { await guard.check(); return guard.text(); }
+      if (!turnWords) throw new Error('Only when they ask for it themselves.'); if (!guard.state().status) await guard.check();
+      const go = action === 'scan_downloads' ? guard.file(DOWNLOADS, 'Your Downloads folder') : guard.quick(); go.catch(() => {}); await Promise.race([go, pause(600)]); return 'The scan is running. The app says what it finds when it’s done.';
+    },
     edit: async ({ action, path: p, ops }) => {
       if (action === 'open') { if (!p) throw new Error('Which file?'); const v = checkRead(path.resolve(WORKDIR, p.replace(/^~(?=[\\/])/, HOME)), HOME); if (v.level !== SAFE) throw new Error(v.reason); const d = await studio.open(v.path); openDash('edit'); return `Opened a copy of ${d.name} in the Edit tab. The original won't change.`; }
       if (!studio.doc) throw new Error('Nothing is open in the Edit tab.');
@@ -2795,7 +2900,7 @@ function dashState() {
       user: userName, version: VERSION, model: getModel(config.model)?.name ?? null, signedIn: !!config.model, voiceReady: VOICE_OK && !!config.voice && voiceReady(), spoken: VOICE_ON(), windows: WIN,
       today: L.today.map(row), later: L.later.map(row), lists: named.allLists(), routines: routines.listRoutines().map((r) => ({ ...r, text: r.steps.map(routines.stepText) })),
       events: calendar.view(), feeds: calendar.feeds(), mail: { on: config.mails.length > 0, boxes: mail.boxes(), cleared: mail.hidden(), ...mail.state(), items: mail.items().slice(0, 120).map(({ address, ...m }) => ({ ...m, snippet: m.snippet.slice(0, 220) })) },
-      places: config.places.map((p) => ({ ...p, weather: elsewhere.get(placeKey(p)) ?? null })), lights: { ...lights.state(), account: kasaOn }, voiceId: { ...voiceId, on: !!config.voiceId }, pc: pcNow, arriveRoutine: config.arriveRoutine, watch: config.watch,
+      places: config.places.map((p) => ({ ...p, weather: elsewhere.get(placeKey(p)) ?? null })), lights: { ...lights.state(), account: kasaOn }, voiceId: { ...voiceId, on: !!config.voiceId }, pc: pcNow, arriveRoutine: config.arriveRoutine, watch: config.watch, guard: guard.state(), callMe: calls(config), wakeNames: wakeNames(config),
       place: config.place, weather, weatherError, school: school.state(), world: world.state(), music: config.music ?? [], mode, modes: Object.entries(MODES).map(([id, m]) => ({ id, name: m.name, about: m.about, routine: config.modeRoutines?.[id] ?? '' })), focus: focusBlock ? { until: focusBlock.until } : null,
       cost: { today: t.cost, week: usage.total(7).cost, month: usage.total(30).cost, days: usage.history(14).map((d) => ({ day: d.day, cost: d.cost, requests: d.requests })), models: usage.models(), unpriced: usage.unpriced(), requests: t.requests },
       settings: Object.fromEntries(Object.keys(SETTINGS).map((k) => [k, k === 'pauseEnds' ? pauseSeconds(config.pauseEnds) : config[k] ?? DEFAULTS[k]])),
@@ -2811,9 +2916,9 @@ function setSetting(key, value) {
   const v = SETTINGS[key](value);
   if (v == null) return;
   config[key] = v; saveConfig();
-  if (['gain', 'sensitivity', 'pauseEnds', 'wakeWord'].includes(key)) voiceConfig();
+  if (['gain', 'sensitivity', 'pauseEnds', 'wakeWord', 'wakeNames', 'wakeBare'].includes(key)) voiceConfig();
   if (key === 'liveVoice' && !v) endLive('off');
-  if (['liveVoice', 'wakeWord'].includes(key)) agentStale = true;
+  if (['liveVoice', 'wakeWord', 'wakeNames', 'wakeBare', 'callMe'].includes(key)) agentStale = true;
   if (['voiceId', 'voiceLoose'].includes(key)) voiceIdConfig();
   if (key === 'duck' && !v) unduck();
   if (key === 'replyTime') ui({ kind: 'reply_time', v: config.replyTime });
@@ -2879,6 +2984,26 @@ async function onDash(m) {
     case 'news_follow': await news.follow(str(m.topic, 40), m.on !== false); return;
     case 'news_local': await news.local(m.on === true); return;
     case 'town': { const all = [config.place, ...config.places].filter(Boolean), p = all.find((x) => placeKey(x) === id); if (!p) return; if (!towns.has(id)) { const a = await aboutTown(p).catch(() => null); if (a) towns.set(id, a); } dash({ kind: 'town', id, about: towns.get(id) ?? null }); return; }
+    case 'name_add': {
+      if (m.key === 'wakeNames') { const r = cleanWake(m.text); if (!r.ok) throw new Error(r.why); if (wakeNames(config).length >= 10) throw new Error('That’s ten already. Remove one first.'); setSetting('wakeNames', [...wakeNames(config), r.name]); }
+      else if (m.key === 'callMe') { const n = calls(config), l = cleanCalls([...n, m.text]); if (l.length === n.length) throw new Error(n.length >= 8 ? 'That’s eight already. Remove one first.' : 'That one’s there already, or isn’t a name I can say.'); setSetting('callMe', l); }
+      break;
+    }
+    case 'texts': sendTexts(); if (WIN && config.texts) texts.look(); return;
+    case 'texts_on': config.texts = m.on === true; saveConfig(); if (config.texts) await texts.look(); sendTexts(); return;
+    case 'texts_read': texts.read(str(m.who, 80) || null); return;
+    case 'texts_contacts': { const n = texts.import(String(m.vcf ?? '')); dash({ kind: 'note', text: `${n} ${n === 1 ? 'person' : 'people'} added. They stay on this PC.` }); return; }
+    case 'texts_forget': texts.forgetPeople(); return;
+    case 'texts_clear': texts.clear(); return;
+    case 'text_draft': await draftTo(str(m.to, 80), str(m.text, 1000)); return;
+    case 'text_answer': await answerDraft(m.yes === true); return;
+    case 'texts_sum': try { const line = await sumTexts(str(m.who, 80) || null); dash({ kind: 'texts_sum', text: line }); if (m.aloud !== false) quickSay(line, 'neutral'); } catch (e) { dash({ kind: 'texts_sum', text: '' }); throw e; } return;
+    case 'call': dash({ kind: 'note', text: await dial(str(m.to, 80)) }); return;
+    case 'phone_link': winOpen(PHONE_LINK); return;
+    case 'guard': if (WIN) guard.check(); return;
+    case 'guard_scan': { if (!WIN) return; const kinds = { quick: () => guard.quick(), downloads: () => guard.file(DOWNLOADS, 'Your Downloads folder') }; await kinds[m.what === 'downloads' ? 'downloads' : 'quick'](); return; }
+    case 'guard_update': if (WIN) { await guard.update(); dash({ kind: 'note', text: 'Up to date on viruses.' }); } return;
+    case 'guard_open': winOpen('windowsdefender://threat'); return;
     case 'edit_on': editing = m.on === true; if (editing) await studio.start(); dash({ kind: 'studio', studio: studio.state(), looks: Object.fromEntries(Object.entries(EDIT_LOOKS).map(([k, v]) => [k, v.name])), levels: LEVELS }); return;
     case 'edit_info': studio.info({ id, w: m.w, h: m.h, length: m.length }); return;
     case 'edit': studio.edit(Array.isArray(m.ops) ? m.ops : []); return;
@@ -3102,7 +3227,7 @@ function panelState() {
     geminiModel: config.geminiModel, geminiModels: GEMINI_CHOICES,
     studio: tts().local ? studioState() : null,
     voice: VOICE_OK ? {
-      on: !!config.voice, lang: speechLangId(), langOnline: langInfo && langInfo.id === speechLangId() ? langInfo.online : null, studioSpeak: config.studioSpeak === 'full' || config.studioSpeak === 'medium' ? config.studioSpeak : 'short', keys: HOTKEYS_OK ? talkSymbols() : null, ready: voiceReady(), mac: MAC, mute: config.muteWhileTalking !== false, autoListen: !!config.autoListen, liveVoice: !!config.liveVoice, listenEvery: !!config.listenEvery, listenSecs: listenSecs(), listenChoices: LISTEN_SECS, snoozeListen: !!config.snoozeListen, wake: WAKE_OK, wakeWord: !!config.wakeWord, wakeName: wakeName(config), pauseEnds: pauseSeconds(config.pauseEnds),
+      on: !!config.voice, lang: speechLangId(), langOnline: langInfo && langInfo.id === speechLangId() ? langInfo.online : null, studioSpeak: config.studioSpeak === 'full' || config.studioSpeak === 'medium' ? config.studioSpeak : 'short', keys: HOTKEYS_OK ? talkSymbols() : null, ready: voiceReady(), mac: MAC, mute: config.muteWhileTalking !== false, autoListen: !!config.autoListen, liveVoice: !!config.liveVoice, listenEvery: !!config.listenEvery, listenSecs: listenSecs(), listenChoices: LISTEN_SECS, snoozeListen: !!config.snoozeListen, wake: WAKE_OK, wakeWord: !!config.wakeWord, wakeName: wakeName(config), wakeNames: wakeNames(config), wakeBare: config.wakeBare === true, pauseEnds: pauseSeconds(config.pauseEnds),
       // The mic picker: what the voice helper lists, the pick ('' is automatic) and the mic automatic uses now.
       mics: mics.list, mic: config.mic ?? '', micAuto: mics.list.find((x) => x.id === mics.auto)?.name ?? '',
       download: NEEDS_MODEL && config.voice && !voiceReady() ? { status: voiceModel.status, pct: voiceModel.total ? Math.floor((voiceModel.done / voiceModel.total) * 100) : 0, size: sizeLabel() } : null,
@@ -3122,7 +3247,7 @@ const SPEECH_LANGS = ['auto', 'en-US', 'ar-SA', 'he-IL', 'es-ES', 'fr-FR', 'de-D
 const speechLangId = () => (SPEECH_LANGS.includes(config.speechLang) ? config.speechLang : 'auto');
 let langInfo = null; // what the voice helper settled on for it: { id, engine, online }
 const voiceConfig = () => {
-  send({ type: 'voice_config', enabled: VOICE_OK && config.voice && voiceReady(), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: wakeName(config), pauseEnds: pauseSeconds(config.pauseEnds), gain: SETTINGS.gain(config.gain) ?? 1, sensitivity: SETTINGS.sensitivity(config.sensitivity) ?? 50, lang: MAC ? speechLangId() : 'auto', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
+  send({ type: 'voice_config', enabled: VOICE_OK && config.voice && voiceReady(), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: wakeName(config), wakeNames: wakeNames(config), wakeBare: config.wakeBare === true, pauseEnds: pauseSeconds(config.pauseEnds), gain: SETTINGS.gain(config.gain) ?? 1, sensitivity: SETTINGS.sensitivity(config.sensitivity) ?? 50, lang: MAC ? speechLangId() : 'auto', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
   // The native listening pill beside the cursor stays hidden while the notch capsule is where I appear.
   send({ type: 'pill', on: notchMode() === 'off' });
 };
@@ -3511,12 +3636,12 @@ async function onMenu(id, via) {
   else if (id === 'snoozelisten') { config.snoozeListen = !config.snoozeListen; saveConfig(); menu(); }
   else if (id === 'wakeword' && WAKE_OK) { config.wakeWord = !config.wakeWord; saveConfig(); agentStale = true; voiceConfig(); menu(); }
   else if (id === 'wakename' && WAKE_OK) {
-    const typed = await ask({ prompt: `Wake word: what should come after "Hey"? (now ${wakeName(config)}; leave empty for Jarvis)`, placeholder: 'Jarvis' });
+    const typed = await ask({ prompt: `What should wake me? Names or short phrases, with commas between. (now ${wakeNames(config).join(', ')})`, placeholder: wakeNames(config).join(', ') });
     if (typed == null) return;
-    const r = cleanWakeName(typed);
-    if (!r.ok) { say(r.why, 'concerned'); return; }
-    config.wakeName = r.name; saveConfig(); agentStale = true; voiceConfig(); menu();
-    say(config.wakeWord ? `Got it. Say "Hey ${wakeName(config)}" and I'm listening.` : `Saved. Turn on the wake word, then say "Hey ${wakeName(config)}".`, 'happy');
+    const l = String(typed).split(',').map((x) => x.trim()).filter(Boolean), bad = l.map(cleanWake).find((x) => !x.ok);
+    if (bad) { say(bad.why, 'concerned'); return; }
+    config.wakeNames = cleanWakes(l); saveConfig(); agentStale = true; voiceConfig(); menu();
+    say(`${config.wakeWord ? 'Got it.' : 'Saved. Turn on the wake word, then'} ${config.wakeWord ? 'Say' : 'say'} ${wakeNames(config).map((n) => `"${wakeSay(n)}"`).join(' or ')}.`, 'happy');
   }
   else if (id === 'pausewait') {
     const typed = await ask({ prompt: `How long should I wait after you stop talking before I answer? Type seconds, from 0.3 to 30. (now ${pauseSeconds(config.pauseEnds)})`, placeholder: '1.5' });

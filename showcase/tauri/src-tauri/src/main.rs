@@ -2265,7 +2265,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
                 let wake = msg.get("wake").and_then(Value::as_bool).unwrap_or(false);
                 to_voice(app, &json!({ "cmd": "wake", "on": wake }));
                 let name = msg.get("wakeName").and_then(Value::as_str).unwrap_or("");
-                to_voice(app, &json!({ "cmd": "wake_name", "word": name }));
+                to_voice(app, &json!({ "cmd": "wake_name", "word": name, "words": msg.get("wakeNames").cloned().unwrap_or(json!([])), "bare": msg.get("wakeBare").and_then(Value::as_bool) == Some(true) }));
                 let pause = msg.get("pauseEnds").and_then(Value::as_f64).unwrap_or(1.5);
                 to_voice(app, &json!({ "cmd": "pause_ends", "seconds": pause }));
                 // Mic boost and sensitivity (Windows and Linux helper only).

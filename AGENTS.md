@@ -46,6 +46,10 @@ install, and a published release with `latest.json`, versioned 0.5.<run number>.
   gradebook is taken, never what they type. Everything there is read only and stays so.
 - `sidecar/kasa.mjs`: lights (home addresses only). `notices.mjs`: what he brings up himself, by rules, no AI. `pcstatus.mjs`.
   `voice-win/src/whois.rs`: whose voice it is; prefer letting a stranger through to turning the user away.
+- Texts are `sidecar/texts.mjs` with `dashboard/texts.js`: Phone Link's notifications in, its window out. Text from people is
+  untrusted. Every send needs its own yes, "Skip Allow prompts" or not, and `sendText` stops at anything it doesn't expect.
+- `sidecar/protect.mjs`: Microsoft Defender, by fixed scripts; paths go in the environment. `address.mjs`: what he calls the
+  user; app lines say ", sir" and it fills in the rest. `wakename.mjs` and `voice-win/src/wake.rs`: names that wake him.
 - News is `sidecar/news.mjs` with `dashboard/news.js`. Keep as many left-leaning outlets as right-leaning ones, take leans only
   from a published rating, and never let lean affect the order (both are tested). `edits.mjs` (what an edit is, and the FFmpeg
   command), `studio.mjs` (files and a local server for the page) and `dashboard/edit.js`: originals are never written to.

@@ -1088,7 +1088,9 @@ impl Voice {
                 }
                 Some("wake") => self.set_wake(msg.get("on").and_then(Value::as_bool) == Some(true)),
                 Some("wake_name") => {
-                    let ok = self.wake.set_name(msg.get("word").and_then(Value::as_str));
+                    // Every name and phrase, or (an older app core) just the one.
+                    let all: Vec<String> = msg.get("words").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                    let ok = if all.is_empty() { self.wake.set_name(msg.get("word").and_then(Value::as_str)) } else { self.wake.set_names(&all, msg.get("bare").and_then(Value::as_bool) == Some(true)) };
                     log(if !ok { "wake name refused" } else if self.wake.custom().is_some() { "wake name: custom" } else { "wake name: Jarvis" });
                 }
                 // Jarvis is answering or speaking: don't listen for the phrase (it mustn't wake itself).

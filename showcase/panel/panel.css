@@ -6,7 +6,6 @@
   --panel: oklch(27% .027 232); --hover: oklch(32% .032 232);
   --line: oklch(32% .023 232); --ink-3: oklch(75% .028 232);
   --line-hi: oklch(63% .059 232); --selected: oklch(30% .047 232);
-  --maker-light: rgba(116, 217, 254, 0.10);
   --mark: #1e333e;
   --removed: #12252f;
   --fresh: #0a1e29;
@@ -117,8 +116,8 @@ body { font-size: var(--t-body); letter-spacing: -.025em; }
 
 /* ---------- About: who made it ---------- */
 .maker { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.maker canvas { flex: none; width: 100px; height: 74px; margin-inline-start: -14px; background: radial-gradient(closest-side, var(--maker-light), transparent) 50% 92% / 70% 22% no-repeat; }
-.maker > span { min-width: 0; font: 700 var(--t-head)/1.35 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.maker-mark { flex: none; width: 40px; padding: 8px 14px 8px 2px; color: var(--ink); } .maker-mark svg { display: block; width: 100%; height: auto; }
+.maker > span:not(.maker-mark) { min-width: 0; font: 700 var(--t-head)/1.35 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
 .maker > span small { display: block; font: 400 var(--t-small)/1.35 var(--mono); color: var(--ink-3); }
 
 /* ---------- sidebar: one page per concern ---------- */

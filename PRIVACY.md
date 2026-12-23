@@ -35,6 +35,14 @@ them only when you ask it something about school.
 happens on your computer. A picture leaves it only when you ask Jarvis to look at something: that one goes to your AI
 provider with the question. No pictures are kept.
 
+**Your texts**, only if you switch them on, are read on your computer from the notifications Microsoft Phone Link shows.
+They're kept in Jarvis' data folder (the last 800) with the names and numbers from any contacts file you add, and you can
+clear both from the Texts tab. Nothing is sent to Claude unless you ask about your texts or ask for a summary; messages
+that look like sign-in codes are never sent or read aloud. A text goes out only after you say yes to it. With a cloud
+voice, a text read aloud is sent to that voice service, like anything else he says.
+
+**Virus scans** are done by Microsoft Defender on your computer. Jarvis only starts them and shows the result.
+
 **Your lights** (Kasa) are switched directly over your own network. If you give your Kasa sign-in, it's kept with your other
 keys and used only with the lights themselves.
 
@@ -146,4 +154,4 @@ Changes to this notice are made in this file on GitHub, so its history shows wha
 
 ## Questions
 
-Email [ken@kenkais.com](mailto:ken@kenkais.com) or [open an issue](https://github.com/KenKaiii/Roamies/issues).
+[Open an issue](https://github.com/jarvack/jarvis-0.2/issues).
