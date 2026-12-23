@@ -4,10 +4,9 @@
 // with the device itself. Some speak a third one (AES, same port and sign-in). Only addresses on the home network are ever contacted.
 import { constants, createCipheriv, createDecipheriv, createHash, generateKeyPairSync, privateDecrypt, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import dgram from 'node:dgram';
-import http from 'node:http';
-import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
+import { connect as connectTls } from 'node:tls';
 
 const sha256 = (...b) => createHash('sha256').update(Buffer.concat(b)).digest(), sha1 = (b) => createHash('sha1').update(b).digest(), md5 = (b) => createHash('md5').update(b).digest();
 const tidy = (v, n = 60) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -31,10 +30,28 @@ export const authHash = { 1: (u, p) => md5(Buffer.concat([md5(Buffer.from(u)), m
 // Some want it over TLS, with a certificate they made themselves. No one vouches for it, so it can't be checked: this is
 // only ever used with addresses on the home network, and is no less safe than the plain connection the others use.
 const TLS = { rejectUnauthorized: false, minVersion: 'TLSv1.2', ciphers: 'DEFAULT:AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA:@SECLEVEL=0' };
-const post = (ip, port, path, body, cookie, headers = { 'content-type': 'application/octet-stream' }, tls = false) => new Promise((ok, no) => {
-  const r = (tls ? https : http).request({ ...(tls ? TLS : {}), host: ip, port, path, method: 'POST', timeout: 5000, headers: { ...headers, 'content-length': body.length, ...(cookie ? { cookie } : {}) } }, (res) => { const b = []; res.on('data', (x) => b.push(x)).on('end', () => ok({ status: res.statusCode, body: Buffer.concat(b), cookies: res.headers['set-cookie'] ?? [] })).on('error', no); });
-  r.on('timeout', () => r.destroy(new Error('It didn’t answer.'))).on('error', no).end(body);
+/** The answer in what has come so far, or null while there's more to come. ended: the other end has hung up. */
+export function readAnswer(b, ended = false) {
+  const cut = b.indexOf('\r\n\r\n'); if (cut < 0) return null;
+  const [first, ...lines] = b.subarray(0, cut).toString('latin1').split('\r\n'), status = Number(/^HTTP\/1\.\d (\d{3})/.exec(first)?.[1]); if (!status) throw new Error('It answered in a way I don’t know.');
+  const all = lines.map((l) => [l.slice(0, l.indexOf(':')).trim().toLowerCase(), l.slice(l.indexOf(':') + 1).trim()]), head = Object.fromEntries(all), cookies = all.filter(([k]) => k === 'set-cookie').map(([, v]) => v); let body = b.subarray(cut + 4);
+  if (/chunked/i.test(head['transfer-encoding'] ?? '')) { const out = []; for (;;) { const e = body.indexOf('\r\n'); if (e < 0) return null; const n = parseInt(body.subarray(0, e).toString('latin1'), 16); if (!Number.isFinite(n)) throw new Error('It answered in a way I don’t know.'); if (!n) return { status, cookies, body: Buffer.concat(out) }; if (body.length < e + 4 + n) return null; out.push(body.subarray(e + 2, e + 2 + n)); body = body.subarray(e + 4 + n); } }
+  const n = head['content-length'] == null ? null : Number(head['content-length']); if (n == null ? !ended : body.length < n) return null;
+  return { status, cookies, body: n == null ? body : body.subarray(0, n) };
+}
+const once = (ip, port, tls, head, body) => new Promise((ok, no) => {
+  let got = Buffer.alloc(0), done = false; const s = tls ? connectTls({ ...TLS, host: ip, port }) : net.connect({ host: ip, port }), end = (e, v) => { if (done) return; done = true; s.destroy(); e ? no(e) : ok(v); };
+  const read = (ended) => { try { const r = readAnswer(got, ended); if (r) end(null, r); else if (ended) end(new Error('It hung up.')); } catch (e) { end(e); } };
+  s.setTimeout(5000, () => end(new Error('It didn’t answer.'))); s.on('error', (e) => end(e)).on(tls ? 'secureConnect' : 'connect', () => s.write(Buffer.concat([Buffer.from(head, 'latin1'), body]))).on('end', () => read(true)).on('close', () => read(true));
+  s.on('data', (b) => { got = Buffer.concat([got, b]); if (got.length > 1e6) return end(new Error('Too much.')); read(false); });
 });
+// The little web server in these plugs is picky: Node's own http client (its header names in small letters, its Connection
+// header) gets an empty 400 from newer ones. So the request is written out here, the way TP-Link's app and python-kasa do,
+// and if it's still turned away, with nothing in it but what has to be.
+const post = async (ip, port, path, body, cookie, headers = { 'Content-Type': 'application/octet-stream' }, tls = false) => {
+  const text = (more) => `POST ${path} HTTP/1.1\r\n${Object.entries({ Host: port === (tls ? 443 : 80) ? ip : `${ip}:${port}`, ...more, 'Content-Length': body.length, ...(cookie ? { Cookie: cookie } : {}) }).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`;
+  const r = await once(ip, port, tls, text({ Accept: '*/*', ...headers }), body); return r.status === 400 ? once(ip, port, tls, text({}), body) : r;
+};
 export class WrongAccount extends Error {}
 export async function klap(ip, { user = '', pass = '', port = 80, tls = false } = {}) {
   const send = (path, body, cookie) => post(ip, port, path, body, cookie, undefined, tls), mine = randomBytes(16), h1 = await send('/app/handshake1', mine);
@@ -66,7 +83,7 @@ export async function klap(ip, { user = '', pass = '', port = 80, tls = false } 
 const sha1hex = (t) => createHash('sha1').update(t).digest('hex'), b64 = (t) => Buffer.from(t).toString('base64');
 export async function aes(ip, { user = '', pass = '', port = 80, tls = false } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024, publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
-  const say = async (path, body, cookie) => { const r = await post(ip, port, path, Buffer.from(JSON.stringify(body)), cookie, { 'content-type': 'application/json', accept: 'application/json', requestByApp: 'true' }, tls); if (r.status !== 200) throw new Error(`It answered ${r.status}.`); return { j: JSON.parse(r.body.toString('utf8')), cookies: r.cookies }; };
+  const say = async (path, body, cookie) => { const r = await post(ip, port, path, Buffer.from(JSON.stringify(body)), cookie, { 'Content-Type': 'application/json', Accept: 'application/json', requestByApp: 'true' }, tls); if (r.status !== 200) throw new Error(`It answered ${r.status}.`); return { j: JSON.parse(r.body.toString('utf8')), cookies: r.cookies }; };
   const hi = await say('/app', { method: 'handshake', params: { key: `-----BEGIN PUBLIC KEY-----\n${publicKey.toString('base64')}\n-----END PUBLIC KEY-----\n` } });
   if (hi.j.error_code || !hi.j.result?.key) throw new Error(`It answered in a way I don’t know (${hi.j.error_code ?? '?'}).`);
   const k = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING }, Buffer.from(hi.j.result.key, 'base64')), key = k.subarray(0, 16), iv = k.subarray(16, 32);

@@ -1,11 +1,12 @@
 // The parts this fork added: instant commands, routines, lists, costs, calendar, mail, weather and the briefing.
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { plain, quickCommand, quickLine } from '../quick.mjs';
 import { alike, cleanStep, deleteRoutine, listRoutines, matchRoutine, reloadRoutines, runSteps, saveRoutine, stepText } from '../routines.mjs';
 import { addItems, allLists, changeItem, clearDone, deleteList, reloadLists } from '../lists.mjs';
 import { costOf, dollars, overCap } from '../costs.mjs';
 import { createCalendar, kindOf, icsUrl, readIcs } from '../calendar.mjs';
-import { createLights, isLight, homeAddress, lightCommand, unxor, xor } from '../kasa.mjs';
+import { createLights, isLight, klap, readAnswer, homeAddress, lightCommand, unxor, xor } from '../kasa.mjs';
 import { awake, createNotices, notices } from '../notices.mjs';
 import { createInboxes, createMail, guess, mailTrouble, parseSort, plainText, readInbox, sortInput } from '../mail.mjs';
 import { findPlace, readWeather, weatherLine } from '../weather.mjs';
@@ -199,6 +200,12 @@ assert.match(mailTrouble({ authenticationFailed: true }, 'imap.gmail.com'), /app
   await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on]), [['Desk', true], ['Fan', false], ['LED strip', true]]); assert.ok(l.known('desk lamp') && l.known('fan') && !l.known('kitchen'));
   await l.rename('D', 'Reading lamp'); found = []; await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on])[2], ['Reading lamp', null], 'one that is unplugged stays on the list'); await assert.rejects(l.turn(true, 'kitchen'), /don’t have a light called/); await assert.rejects(l.refresh('8.8.8.8'), /home network/); assert.deepEqual([{ type: 'SMART.KASAPLUG' }, { type: 'IOT.SMARTBULB' }, { type: '' }, { type: 'SMART.DECO' }, { type: 'WIFI.ROUTER' }].map(isLight), [true, true, true, false, false], 'a router is not a light'); assert.deepEqual(l.state().trouble, []);
   assert.deepEqual(cleanStep({ do: 'lights', on: false, target: 'desk' }), { do: 'lights', on: false, target: 'desk' }); assert.equal(stepText({ do: 'lights', on: true, level: 40 }), 'Lights on at 40%');
+}
+
+{ // A plug's web server as picky as the real ones: Node's usual headers get an empty 400.
+  const B = (x) => Buffer.from(x, 'latin1'); assert.equal(readAnswer(B('HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel')), null); assert.equal(readAnswer(B('HTTP/1.1 200 OK\r\nContent-Length: 5\r\nSet-Cookie: TP_SESSIONID=a;TIMEOUT=9\r\n\r\nhello')).cookies[0], 'TP_SESSIONID=a;TIMEOUT=9'); assert.equal(String(readAnswer(B('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n')).body), 'abcde'); assert.equal(readAnswer(B('HTTP/1.1 400 Bad Request\r\n\r\n')), null); assert.equal(readAnswer(B('HTTP/1.1 400 Bad Request\r\n\r\n'), true).status, 400);
+  const seen = [], srv = net.createServer((s) => { let g = Buffer.alloc(0); s.on('error', () => {}).on('data', (b) => { g = Buffer.concat([g, b]); const i = g.indexOf('\r\n\r\n'); if (i < 0) return; const head = String(g.subarray(0, i)), n = Number(/\r\nContent-Length: (\d+)/.exec(head)?.[1]); if (n && g.length < i + 4 + n) return; seen.push(head); const good = n === 16 && /\r\nHost: /.test(head) && !/\r\n(?:Connection|User-Agent|[a-z][\w-]*):/.test(head) && !/Accept/.test(head); s.end(good ? Buffer.concat([B('HTTP/1.1 200 OK\r\nContent-Length: 48\r\n\r\n'), Buffer.alloc(48)]) : 'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n'); }); }); await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  await assert.rejects(klap('127.0.0.1', { user: 'a', pass: 'b', port: srv.address().port }), /doesn’t match this light/, 'past the 400, as far as the sign-in'); assert.equal(seen.length, 2, 'the usual words first, then the bare ones'); srv.close();
 }
 
 // ---------- speaking up ----------
