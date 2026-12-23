@@ -63,6 +63,30 @@ export function worthRedoing(course, { to = 90, limit = 5 } = {}) {
     return { id: i.id, name: i.name, cat: i.cat, got: i.got, of: i.of, pct: tenth((i.got / i.of) * 100), redo: !!i.redo, missing: !!i.missing, gain: hund(then - now) };
   }).filter((x) => x.gain >= 0.05).sort((a, b) => Number(b.redo) - Number(a.redo) || b.gain - a.gain).slice(0, limit);
 }
+/** The class with scores changed (item id → points) and work added: what playing something out shows. */
+export function simulate(course, { scores = {}, adds = [] } = {}, opts) {
+  const items = plus({ items: course.items.map((i) => (Object.hasOwn(scores, i.id) ? { ...i, got: scores[i.id], counts: true, missing: false } : i)) }, adds);
+  const s = standing(course, items);
+  return { pct: s.pct == null ? null : hund(s.pct), letter: letterOf(s.pct, opts), groups: s.groups };
+}
+/**
+ * What's most worth doing in a class, worked out from its own numbers. Each one can be played out: its scores and added
+ * work are what simulate() takes. → [{ kind, title, text, from, to, letter, play }], best first.
+ */
+export function advise(course, { round = false, goal = null } = {}) {
+  const now = standing(course).pct, opts = { round }, out = [];
+  if (now == null) return out;
+  const was = letterOf(now, opts), put = (kind, title, text, play) => { const r = simulate(course, play, opts); if (r.pct != null) out.push({ kind, title, text, from: tenth(now), to: tenth(r.pct), letter: r.letter, up: r.letter !== was && r.pct > now, play }); };
+  for (const i of course.items.filter((x) => x.missing && x.of > 0 && x.counts !== false).slice(0, 4)) put('missing', `Turn in ${i.name}`, `It's marked missing${i.got === 0 ? ' and counting as a zero' : ''}. Even 80% on it helps.`, { scores: { [i.id]: tenth(i.of * 0.8) } });
+  for (const r of worthRedoing({ ...course, items: course.items.filter((i) => !i.missing) }, { to: 90, limit: 3 })) if (r.gain >= 0.3) put('redo', `Redo ${r.name}`, `You got ${r.got} of ${r.of}. ${r.redo ? 'It’s marked as open to a redo' : 'Ask if it can be redone'}; this is what 90% on it does.`, { scores: { [r.id]: tenth(r.of * 0.9) } });
+  const top = [...(course.cats ?? [])].filter((c) => c.weight > 0).sort((a, b) => b.weight - a.weight)[0]?.name ?? null, big = course.items.filter((i) => scored(i) && i.of >= 10 && (!top || same(i.cat, top))).map((i) => i.of).sort((a, b) => a - b), of = big[big.length >> 1] ?? 50;
+  const next = nextUp(now, opts), at = goal && goal > now ? goal : next?.at;
+  if (at) { const n = needed(course, { of, cat: top, target: at, round }); if (n.state === 'possible') put('need', `Aim for ${n.need} of ${of} on the next one`, `That's ${n.needPct}% on the next ${of}-point ${top ?? 'assignment'}, and it gets you to ${goal && goal > now ? `${at}%` : `a${/^[AEF]/.test(next.letter) ? 'n' : ''} ${next.letter}`}.`, { adds: [{ name: 'The next one', cat: top, got: n.need, of }] }); }
+  const floor = CUTS.find(([l]) => l === was)?.[1] ?? 0;
+  if (floor && now - floor < 2.5) { const n = needed(course, { of, cat: top, target: floor, round }); if (n.state === 'possible' && n.need > 0) put('hold', `Don't go under ${n.need} of ${of}`, `You're ${tenth(now - floor + (round ? 0.5 : 0))} above the line. Less than ${n.needPct}% on the next ${of}-point one drops you a letter.`, { adds: [{ name: 'The next one', cat: top, got: n.need, of }] }); }
+  const rank = { missing: 3, redo: 2, need: 1, hold: 2.5 };
+  return out.sort((a, b) => Number(b.up) - Number(a.up) || rank[b.kind] - rank[a.kind] || b.to - a.to).slice(0, 6);
+}
 /** The next letter up: how far off it is, or null at the top. */
 export function nextUp(pct, { round = false, cuts = CUTS } = {}) {
   if (pct == null) return null;

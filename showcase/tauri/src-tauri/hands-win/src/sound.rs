@@ -12,6 +12,16 @@ pub fn is_player(id: &str, name: &str) -> bool {
     name.len() > 1 && (id.contains(name) || (name == "edge" && id.contains("msedge")))
 }
 
+/// Whether an app making sound is the one behind a player Windows lists. Never Jarvis' own voice (WebView2 plays it).
+pub fn plays(id: &str, app: &str, exe: &str) -> bool {
+    let stem = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
+    let stem = stem.strip_suffix(".exe").unwrap_or(stem);
+    if stem.eq_ignore_ascii_case("msedgewebview2") || stem.to_lowercase().starts_with("roamies") {
+        return false;
+    }
+    is_player(id, stem) || is_player(id, app)
+}
+
 /// Which players a word acts on. players: (id, playing, can). Pausing means everything that's playing; anything else
 /// goes to one: the named one, else the one playing, else the one Windows calls current, else the first.
 pub fn pick(word: &str, app: Option<&str>, players: &[(String, bool)], current: Option<usize>) -> Vec<usize> {
@@ -41,6 +51,14 @@ mod tests {
         assert!(is_player("MSEdge", "edge"));
         assert!(!is_player("Chrome", "Spotify"));
         assert!(!is_player("Spotify.exe", ""));
+    }
+
+    #[test]
+    fn only_what_plays_is_turned_down() {
+        assert!(plays("Spotify.exe", "Spotify", "Spotify.exe"));
+        assert!(plays("OperaSoftware.OperaGXWebBrowser.1", "Opera GX Internet Browser", "C:\\x\\opera.exe"));
+        assert!(!plays("Spotify.exe", "Discord", "Discord.exe"));
+        assert!(!plays("MSEdge", "Microsoft Edge WebView2", "msedgewebview2.exe"));
     }
 
     #[test]

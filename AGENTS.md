@@ -36,12 +36,17 @@ cd .. && ./build.sh dev                 # web files + sidecar + debug `cargo bui
 There is no linter configured yet.
 
 Releases: every push to `main` runs `.github/workflows/build.yml` (Windows only): tests, a signed installer, a silent
-install, and a published release with `latest.json`, versioned 0.2.<run number>. The update address is set there too.
+install, and a published release with `latest.json`, versioned 0.4.<run number>. The update address is set there too.
 
 ## This fork (Jarvis)
 
 - `showcase/world`: God's Eye View for the World tab. `upstream.json` pins the commit; `pack.mjs` builds it, `server.mjs` runs it, `publish.mjs` puts it on its own release. To update it, change the commit and push. The app takes only the file whose SHA-256 the build wrote (`sidecar/world.json`, never committed).
-- School is `sidecar/grades.mjs` (the sums, tested), `studentvue.mjs`, `canvas.mjs` and `school.mjs`. Both services are read only and stay so. Music is `music.mjs` with `hands-win/src/media.rs`; modes are `modes.mjs`.
+- School is `sidecar/grades.mjs` (the sums and recommendations, tested), `studentvue.mjs` (reads a gradebook), `canvas.mjs` and
+  `school.mjs`. Grades come from the window in `src-tauri/src/grades.rs`, where the user signs in to Grade Melon: only the
+  gradebook is taken, never what they type. Everything there is read only and stays so.
+- `sidecar/kasa.mjs`: lights (home addresses only). `notices.mjs`: what he brings up himself, by rules, no AI. `pcstatus.mjs`.
+  `voice-win/src/whois.rs`: whose voice it is; prefer letting a stranger through to turning the user away.
+- `dashboard/camera.js`: the webcam, off by default, never recorded. `dashboard/watch.js`: links to licensed services only. Music is `music.mjs` with `hands-win/src/media.rs`; modes are `modes.mjs`.
 - `showcase/dashboard`: the dashboard window. `app.js` (tabs), `scenes.js` (3D), `map.js`, `logo.js`. It only draws; the
   sidecar sends `{type:'dash'}` state and checks every action in `onDash` (sidekick.mjs). `dash.mjs` lists the settings.
 - `sidecar/quick.mjs` (commands done without the AI), `routines.mjs`, `lists.mjs`, `calendar.mjs`, `mail.mjs`,

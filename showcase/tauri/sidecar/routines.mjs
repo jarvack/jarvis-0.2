@@ -7,7 +7,7 @@ import { DIR, readJson, writeJson } from './store.mjs';
 
 export const MAX_ROUTINES = 60, MAX_STEPS = 20;
 export const WINDOW_ACTIONS = ['minimize', 'maximize', 'restore', 'close', 'focus', 'left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right', 'center', 'other_monitor', 'pin', 'unpin', 'minimize_all', 'minimize_others'];
-export const STEP_KINDS = ['open', 'window', 'music', 'say', 'wait', 'dashboard', 'mode', 'ask'];
+export const STEP_KINDS = ['open', 'window', 'music', 'lights', 'say', 'wait', 'dashboard', 'mode', 'ask'];
 export const MUSIC_ACTIONS = ['play', 'pause', 'next', 'volume'];
 const FILE = path.join(DIR, 'routines.json');
 let list = null;
@@ -39,6 +39,7 @@ export function cleanStep(s) {
     const target = action === 'play' ? text(s.target, 500) : '';
     return { do: 'music', action, ...(target ? { target } : {}) };
   }
+  if (kind === 'lights') { const n = s.level === '' || s.level == null ? null : Number(s.level), name = text(s.target, 60); if (n != null && !(n >= 1 && n <= 100)) throw new Error('A light level is 1 to 100.'); return { do: 'lights', on: s.on !== false, ...(name ? { target: name } : {}), ...(n != null ? { level: Math.round(n) } : {}) }; }
   if (kind === 'mode') { const m = String(s.mode ?? '').toLowerCase(); if (m && m !== 'off' && !Object.hasOwn(MODES, m)) throw new Error(`A mode is one of: ${Object.keys(MODES).join(', ')} or off.`); return { do: 'mode', mode: m || 'off' }; }
   if (kind === 'dashboard') return { do: 'dashboard', on: s.on !== false };
   throw new Error(`A step does one of: ${STEP_KINDS.join(', ')}.`);
@@ -134,7 +135,7 @@ const windowText = (s) => (SPOT[s.action] ? `Put ${s.app} ${SPOT[s.action]}` : s
 export function stepText(s) {
   return s.do === 'open' ? `Open ${s.target}${s.app ? ` in ${s.app}` : ''}` : s.do === 'window' ? windowText(s)
     : s.do === 'music' ? (s.action === 'volume' ? `Volume to ${s.level}` : s.action === 'play' ? `Play ${s.target ? s.target.replace(/^spotify:(\w+):.*/, 'a Spotify $1') : 'music'}` : s.action === 'next' ? 'Next song' : 'Pause the music')
-    : s.do === 'mode' ? (s.mode === 'off' ? 'Leave any mode' : `${MODES[s.mode].name} mode`) : s.do === 'say' ? `Say “${s.text}”` : s.do === 'wait' ? `Wait ${s.seconds} s` : s.do === 'dashboard' ? `${s.on ? 'Open' : 'Close'} the dashboard` : `Ask Jarvis: ${s.text}`;
+    : s.do === 'lights' ? `${s.target ? s.target[0].toUpperCase() + s.target.slice(1) : 'Lights'} ${s.on ? 'on' : 'off'}${s.on && s.level ? ` at ${s.level}%` : ''}` : s.do === 'mode' ? (s.mode === 'off' ? 'Leave any mode' : `${MODES[s.mode].name} mode`) : s.do === 'say' ? `Say “${s.text}”` : s.do === 'wait' ? `Wait ${s.seconds} s` : s.do === 'dashboard' ? `${s.on ? 'Open' : 'Close'} the dashboard` : `Ask Jarvis: ${s.text}`;
 }
 export const routinesText = () => load().map((r) => `- ${r.id} "${r.name}"${r.enabled === false ? ' (off)' : ''}: say ${r.phrases.map((p) => `"${p}"`).join(' or ')} → ${r.steps.map(stepText).join('; ')}`).join('\n');
 /** For tests: forget what was read, so the file is read again. */

@@ -328,6 +328,9 @@ fn for_sidecar(msg: &Value) -> Option<Value> {
         // area: the part of the screen marked with the pen while talking (a PNG, its rect and the strokes).
         Some("final") => Some(json!({ "type": "voice", "text": msg.get("text"), "area": msg.get("area"), "ms": msg.get("ms"), "via": msg.get("via") })),
         Some("error") => renamed("voice_error"),
+        // Learning whose voice it is, and a take that was someone else's (whois.rs).
+        Some("voiceid") => renamed("voice_id"),
+        Some("stranger") => renamed("voice_stranger"),
         // The speech language the helper settled on: its engine, and whether Apple's servers do the recognising.
         Some("lang") => renamed("voice_lang"),
         // The mic list, for the panel's picker.

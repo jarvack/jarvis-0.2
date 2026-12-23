@@ -20,6 +20,10 @@ const FRAMES = 'http://tauri.localhost https://tauri.localhost tauri://localhost
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.geojson': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 const CLIENT_KEYS = { google: 'GOOGLE_MAPS_API_KEY', cesium: 'CESIUM_ION_TOKEN', mapillary: 'MAPILLARY_CLIENT_TOKEN' };
 
+// The dashboard's "Smoother" switch (?calm=1 or 0): lighter graphics, set once when it's switched, so what they pick in
+// the app's own Display panel afterwards stays.
+const CALM = `(()=>{try{const c=new URLSearchParams(location.search).get('calm'),s=localStorage;if(c===null||s.getItem('jarvis.calm')===c)return;s.setItem('jarvis.calm',c);s.setItem('godsEyeView.qualityPreset',c==='1'?'low':'auto');s.setItem('godsEyeView.frameRate','60')}catch{}})();`;
+
 // Keys are optional. They're typed into the app's own settings, which keep them in .env here.
 const applied = new Map();
 function loadKeys() {
@@ -35,7 +39,7 @@ function files(req, res, next) {
   if (p === '/jarvis-keys.js') {
     const keys = Object.fromEntries(Object.entries(CLIENT_KEYS).map(([k, name]) => [k, process.env[name] || undefined]));
     res.setHeader('Content-Type', TYPES['.js']); res.setHeader('Cache-Control', 'no-store');
-    return res.end(`globalThis.__JARVIS_WORLD__=${JSON.stringify(keys)};`);
+    return res.end(`globalThis.__JARVIS_WORLD__=${JSON.stringify(keys)};${CALM}`);
   }
   const file = path.join(DIST, p.endsWith('/') ? `${p}index.html` : p);
   if (file !== DIST && !file.startsWith(DIST + path.sep)) { res.statusCode = 403; return res.end(); }

@@ -15,6 +15,7 @@
 //   roamies-hands window <action> [target]     minimize, maximize, restore, close, focus, left, right, other_monitor… (manage.rs)
 //   roamies-hands media <word> [app] [wait]   status, play, pause, toggle, next, previous (media.rs)
 //   roamies-hands volume <word> [app]         get, mute, unmute, 40, +10, -10 (media.rs)
+//   roamies-hands duck | unduck <saved>       what's playing, quieter while they talk, and back
 //   roamies-hands under <out.jpg>             what the mouse is resting on, with a picture around it (under.rs)
 //   roamies-hands act <json>                   {"app":"Notepad","steps":[{"do":"fill","field":"Text editor","text":"hi"}]}
 //   roamies-hands --self-test                  the logic checks (no windows needed)
@@ -95,6 +96,10 @@ fn main() {
     fail(&format!("{cmd}: this helper only runs on Windows"));
 }
 
+/// How loud music stays while they talk, against what it was.
+#[cfg(windows)]
+const DUCKED: f32 = 0.25;
+
 #[cfg(windows)]
 fn windows_main(cmd: &str, args: &[String]) -> ! {
     use logic::{app_matches, whole_match};
@@ -152,6 +157,14 @@ fn windows_main(cmd: &str, args: &[String]) -> ! {
             }
         }
         "volume" => match media::volume(arg(1).unwrap_or("get"), arg(2).filter(|a| !a.is_empty())) {
+            Ok(v) => out(v),
+            Err(e) => fail(&e),
+        },
+        "duck" => match media::duck(DUCKED) {
+            Ok(v) => out(v),
+            Err(e) => fail(&e),
+        },
+        "unduck" => match media::unduck(arg(1).unwrap_or("[]"), DUCKED) {
             Ok(v) => out(v),
             Err(e) => fail(&e),
         },
@@ -361,7 +374,7 @@ mod smoke {
         }
 
         // A build machine has no speakers, so only that they answer in words.
-        for a in [&["media", "status"][..], &["volume", "get"]] {
+        for a in [&["media", "status"][..], &["volume", "get"], &["duck"], &["unduck", "[]"]] {
             let r = hands(a);
             check(&a.join(" "), r["ok"].is_boolean(), r.to_string());
         }

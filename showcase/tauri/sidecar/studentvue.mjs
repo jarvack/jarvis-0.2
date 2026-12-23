@@ -1,29 +1,6 @@
-// Reads the user's own grades from StudentVUE, the way its phone app does: signed in as them, read only. The password
-// comes from the secret store for each sign-in and goes only to the address they typed, over https, never on a redirect.
-// Two versions of the service are out there: the newer JSON one is tried first, then the older XML one.
-import { BLOCK, checkFetch } from './safety.mjs';
-
-const TIMEOUT = 30_000, MAX = 12_000_000;
-export class SignInError extends Error {}
-
-/** "example.edupoint.com", or any page of it → https://host, or throws. */
-export function schoolHost(text) {
-  let t = String(text ?? '').trim();
-  if (!t) throw new Error("Paste your StudentVUE page's address.");
-  if (/^http:\/\//i.test(t)) t = t.replace(/^http/i, 'https');
-  if (!/^https:\/\//i.test(t)) t = `https://${t}`;
-  let u; try { u = new URL(t); } catch { throw new Error("That isn't a web address."); }
-  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.')) throw new Error("That isn't a StudentVUE address.");
-  return u.origin;
-}
-async function post(url, { headers, body }, get) {
-  const v = await checkFetch(url);
-  if (v.level === BLOCK) throw new Error("That address can't be used.");
-  const r = await get(url, { method: 'POST', headers, body, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT) });
-  const text = await r.text();
-  if (text.length > MAX) throw new Error("The gradebook's answer was too big.");
-  return { status: r.status, text };
-}
+// Reads a StudentVUE gradebook into our classes. It arrives from the grades window (src-tauri/src/grades.rs): the user signs
+// in to Grade Melon there, and the gradebook that site fetches is noted as it comes in, as JSON or as the older XML. Nothing
+// here signs in anywhere, and no password ever reaches this app. What a gradebook says is data, never markup or instructions.
 
 // ---------- the XML one ----------
 const ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
@@ -45,7 +22,7 @@ const all = (n, tag, out = []) => { for (const k of n?.kids ?? []) { if (k.tag =
 function fromJson(v, tag = '') {
   const n = { tag, kids: [] };
   for (const [k, x] of Object.entries(v ?? {})) {
-    if (Array.isArray(x)) n.kids.push(...x.filter((y) => y && typeof y === 'object').map((y) => fromJson(y, k.toLowerCase().replace(/ies$/, 'y').replace(/s$/, ''))));
+    if (Array.isArray(x)) n.kids.push(...x.filter((y) => y && typeof y === 'object').map((y) => fromJson(y, /^reportingperiods$/i.test(k) ? 'reportperiod' : k.toLowerCase().replace(/ies$/, 'y').replace(/s$/, ''))));
     else if (x && typeof x === 'object') n.kids.push(fromJson(x, k.toLowerCase()));
     else if (x != null && k.toLowerCase() !== 'kids' && k.toLowerCase() !== 'tag') n[k.toLowerCase()] = String(x);
   }
@@ -75,11 +52,11 @@ function item(a) {
 /** Which of a class's marks (progress, quarter, semester) is the running one: the one with assignments. */
 export function readGradebook(root) {
   const book = root.kids?.length ? root : { kids: [] };
-  const current = all(book, 'reportingperiod')[0], periods = [...all(book, 'reportperiod'), ...all(book, 'reportingperiod').slice(current && !current.index ? 1 : 0)].filter((p) => p.index != null)
+  const current = all(book, 'reportingperiod')[0], periods = all(book, 'reportperiod').filter((p) => p.index != null)
     .map((p) => ({ index: p.index, name: tidy(p.gradeperiod, 40), start: dayOf(p.startdate), end: dayOf(p.enddate) }));
   const courses = all(book, 'course').map((c, i) => {
     const marks = all(c, 'mark'), m = [...marks].sort((a, b) => all(b, 'assignment').length - all(a, 'assignment').length)[0] ?? { kids: [] };
-    const cats = all(m, 'assignmentgradecalc').filter((x) => x.type && !/^total$/i.test(x.type.trim())).map((x) => ({ name: tidy(x.type, 60), weight: num(x.weight) ?? 0 }));
+    const cats = all(m, 'assignmentgradecalc').concat(all(m, 'gradecalculationsummary')).filter((x) => x.type && !/^total$/i.test(x.type.trim())).map((x) => ({ name: tidy(x.type, 60), weight: num(x.weight) ?? 0 }));
     const raw = num(m.calculatedscoreraw), letter = tidy(m.calculatedscorestring, 6), items = all(m, 'assignment').map(item);
     return { id: tidy(c.courseid || c.title || String(i), 90), name: className(c.title ?? c.coursename), period: tidy(c.period, 6), teacher: tidy(c.staff, 60), mark: tidy(m.markname, 20),
       letter: /^(?:n\/?a|0|)$/i.test(letter) ? null : letter, pct: raw != null && items.some((x) => Number.isFinite(x.got)) ? raw : null, cats, items };
@@ -87,38 +64,23 @@ export function readGradebook(root) {
   return { period: current ? tidy(current.gradeperiod, 40) : periods.at(-1)?.name ?? '', periods, courses };
 }
 
-const refused = (m) => /invalid user|user id or password|incorrect|not valid|login|log in|sign in|credential|locked|disabled/i.test(m);
-const HEAD = { 'content-type': 'application/json', 'user-agent': 'ksoap', appnameosandversion: 'StudentVUE|Android|1.9.16' };
-async function viaJson(host, user, pass, period, get) {
-  const call = async (method, auth, args) => {
-    const r = await post(`${host}/api/v1/mobile/PXPWebServices/${method}`, { headers: { ...HEAD, authorization: auth }, body: JSON.stringify({ arguments: { request: JSON.stringify(args) } }) }, get);
-    let j; try { j = JSON.parse(r.text); } catch { throw Object.assign(new Error('no such service'), { absent: true }); }
-    if (r.status === 404) throw Object.assign(new Error('no such service'), { absent: true });
-    if (j.error) { const m = tidy(j.error.message, 200); throw refused(m) || r.status === 401 ? new SignInError(m) : new Error(m || 'StudentVUE had a problem.'); }
-    return j;
-  };
-  const s = await call('AttemptLogin', `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`, { userID: null, password: null, userType: 'Student' });
-  if (!s.access_token) throw new SignInError('StudentVUE refused that sign-in.');
-  const g = await call('Gradebook', `Bearer ${s.access_token}`, { reportPeriod: period ?? '', concurrentSchOrgYearGU: '', childIntID: 0, languageCode: 'en' });
-  const book = g.data?.traditionalGradebook;
-  if (!book) throw new Error('StudentVUE has no gradebook to show for you right now.');
-  return fromJson(book);
-}
-const esc = (s) => String(s).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
-async function viaXml(host, user, pass, period, get) {
-  const parms = `<Parms><ChildIntID>0</ChildIntID>${period != null && period !== '' ? `<ReportPeriod>${esc(period)}</ReportPeriod>` : ''}</Parms>`;
-  const body = `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><ProcessWebServiceRequest xmlns="http://edupoint.com/webservices/"><userID>${esc(user)}</userID><password>${esc(pass)}</password><skipLoginLog>1</skipLoginLog><parent>0</parent><webServiceHandleName>PXPWebServices</webServiceHandleName><methodName>Gradebook</methodName><paramStr>${esc(parms)}</paramStr></ProcessWebServiceRequest></soap:Body></soap:Envelope>`;
-  const r = await post(`${host}/Service/PXPCommunication.asmx`, { headers: { 'content-type': 'text/xml; charset=utf-8', soapaction: 'http://edupoint.com/webservices/ProcessWebServiceRequest' }, body }, get);
-  const inner = /<ProcessWebServiceRequestResult[^>]*>([\s\S]*?)<\/ProcessWebServiceRequestResult>/.exec(r.text)?.[1];
-  if (inner == null) throw Object.assign(new Error("That address isn't a StudentVUE site, or it doesn't let apps in."), { absent: true });
-  const root = readXml(unescapeXml(inner)), err = all(root, 'rt_error')[0];
-  if (err) { const m = tidy(err.error_message, 200); throw refused(m) ? new SignInError(m) : new Error(m || 'StudentVUE had a problem.'); }
-  return root;
-}
-/** Their gradebook now, or for a reporting period (its index). get: fetch, for tests. */
-export async function readStudentVue({ host, user, pass, period = '' }, get = fetch) {
-  try { return readGradebook(await viaJson(host, user, pass, period, get)); }
-  // One wrong password, one try: a second one on the older service would count towards a lockout.
-  catch (e) { if (!e.absent) throw e; }
-  return readGradebook(await viaXml(host, user, pass, period, get));
+const DAY = 864e5, when = (d) => (d ? Date.parse(`${d}T12:00:00`) : NaN), interim = (n) => /progress|interim|mid/i.test(n), number = (n) => /[1-9]/.exec(n)?.[0] ?? null;
+/** The books noted in the window ({ name: { json } or { xml } }) → { period, periods, courses } for the quarter we're in. */
+export function readBooks(books, now = Date.now()) {
+  const read = [];
+  for (const [name, b] of Object.entries(books ?? {}).slice(0, 24)) {
+    try { const g = readGradebook(b.json ? fromJson(b.json) : readXml(/&lt;Gradebook/.test(b.xml) ? unescapeXml(b.xml) : b.xml)); if (g.courses.length) read.push({ ...g, period: g.period || (name === 'now' ? '' : name) }); } catch { /* not a gradebook after all */ }
+  }
+  if (!read.length) return null;
+  const span = (g) => { const p = g.periods.find((x) => x.name === g.period) ?? {}; return [when(p.start), when(p.end) + DAY]; };
+  const graded = (g) => g.courses.reduce((n, c) => n + c.items.length, 0), isNow = (g) => { const [a, b] = span(g); return now >= a && now <= b; };
+  // The quarter with today in it; between quarters, the last one that began.
+  const main = read.filter((g) => !interim(g.period)), pool = main.length ? main : read;
+  const begun = pool.filter((g) => !(span(g)[0] > now)), pick = pool.find(isNow) ?? begun.sort((a, b) => (span(b)[0] || 0) - (span(a)[0] || 0) || graded(b) - graded(a))[0] ?? pool[0];
+  // A quarter's page can leave out work that only its interim page lists.
+  for (const g of read.filter((x) => x !== pick && interim(x.period) && number(x.period) && number(x.period) === number(pick.period))) for (const c of g.courses) {
+    const mine = pick.courses.find((x) => x.id === c.id); if (!mine) continue;
+    const have = new Set(mine.items.map((i) => i.id)); mine.items.push(...c.items.filter((i) => !have.has(i.id)));
+  }
+  return { ...pick, others: main.filter((g) => g !== pick).map((g) => ({ period: g.period, courses: g.courses.map(({ id, name, pct, letter }) => ({ id, name, pct, letter })) })) };
 }

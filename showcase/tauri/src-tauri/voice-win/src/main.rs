@@ -28,6 +28,7 @@ mod ink;
 mod keys;
 mod onnx;
 mod wake;
+mod whois;
 
 use audio::{MicError, Sink, Source};
 use parakeet_rs::{ExecutionConfig, ParakeetTDT, Transcriber};
@@ -105,7 +106,7 @@ fn transcribe(asr: &mut ParakeetTDT, audio: Vec<f32>) -> String {
     }
 }
 
-fn spawn_engine(dir: PathBuf, tx: Sender<Ev>) -> (Sender<Job>, thread::JoinHandle<()>) {
+fn spawn_engine(dir: PathBuf, tx: Sender<Ev>, who: Arc<Mutex<whois::WhoIs>>) -> (Sender<Job>, thread::JoinHandle<()>) {
     let (jtx, jrx) = mpsc::channel::<Job>();
     let handle = thread::spawn(move || {
         let mut asr = match load_model(&dir) {
@@ -124,6 +125,12 @@ fn spawn_engine(dir: PathBuf, tx: Sender<Ev>) -> (Sender<Job>, thread::JoinHandl
                 Some(i) => jobs.swap_remove(i),
                 None => jobs.pop().expect("at least one job"),
             };
+            if job.last {
+                let mut w = who.lock().unwrap();
+                if w.wanted() {
+                    w.look(job.take, &job.audio);
+                }
+            }
             let text = transcribe(&mut asr, job.audio);
             if tx.send(Ev::Text { take: job.take, text, last: job.last, wake: job.wake }).is_err() {
                 return;
@@ -282,6 +289,11 @@ struct Voice {
     // This take was started by the phrase, which took this many words: they aren't part of what was said.
     woke: bool,
     wake_words: usize,
+    /// Whose voice it is (whois.rs), and whether this take is a sample for learning it.
+    who: Arc<Mutex<whois::WhoIs>>,
+    learning: bool,
+    /// Started without a key, so it may be anyone.
+    open: bool,
     tx: Sender<Ev>,
     t0: Instant,
 }
@@ -342,6 +354,9 @@ impl Voice {
             wake_reading: false,
             woke: false,
             wake_words: 0,
+            who: Arc::default(),
+            learning: false,
+            open: false,
             tx,
             t0: Instant::now(),
         }
@@ -662,8 +677,26 @@ impl Voice {
         self.woke = false;
         self.over = false;
         self.wake_cooldown_until = self.now() + WAKE_COOLDOWN;
-        let text = self.best.trim().to_string();
+        let mut text = self.best.trim().to_string();
         let area = self.ink.take();
+        let took = self.take - 1;
+        if std::mem::take(&mut self.learning) {
+            emit(self.who.lock().unwrap().learn(took));
+            emit(json!({ "type": "state", "state": "idle", "cancelled": true }));
+            self.report_empty = false;
+            return;
+        }
+        // "Stop" is anyone's to say.
+        if std::mem::take(&mut self.open) && !text.is_empty() && !matches!(words(&text).as_str(), "stop" | "wait" | "quiet" | "be quiet" | "cancel" | "enough") {
+            if let Some((score, bar)) = self.who.lock().unwrap().score(took) {
+                log(&format!("whose voice: {score:.2} against {bar:.2}"));
+                if score < bar {
+                    emit(json!({ "type": "stranger" }));
+                    text.clear();
+                    self.report_empty = false;
+                }
+            }
+        }
         if !text.is_empty() {
             // What was circled on screen while talking rides along with the words.
             let mut msg = json!({ "type": "final", "text": text });
@@ -698,6 +731,10 @@ impl Voice {
         let now = self.now();
         self.woke = false;
         self.over = false;
+        self.open = false;
+        if std::mem::take(&mut self.learning) {
+            emit(self.who.lock().unwrap().learn(u64::MAX));
+        }
         self.wake_cooldown_until = now + WAKE_COOLDOWN;
         self.ink.clear(now);
         emit(json!({ "type": "state", "state": "idle", "cancelled": true }));
@@ -822,6 +859,7 @@ impl Voice {
         self.heard_len = 0;
         self.utter = None;
         self.best = barge::strip(text, &self.said);
+        self.open = true;
         self.show_listening("barge", now);
     }
 
@@ -977,6 +1015,7 @@ impl Voice {
         self.read_len = 0;
         self.heard_len = 0;
         self.best = rest;
+        self.open = true;
         self.show_listening("wake", now);
     }
 
@@ -988,6 +1027,27 @@ impl Voice {
                 Some("listen") => {
                     self.listen_now(msg.get("wait").and_then(Value::as_f64));
                     self.needs_voice = true;
+                    self.open = true;
+                }
+                Some("voiceid") => {
+                    let mut w = self.who.lock().unwrap();
+                    match msg.get("do").and_then(Value::as_str) {
+                        Some("begin") => w.begin(),
+                        Some("keep") => emit(w.keep(msg.get("add").and_then(Value::as_bool) == Some(true))),
+                        Some("forget") => w.forget(),
+                        // Listen for one sentence and keep how it sounds.
+                        Some("learn") => {
+                            w.learning = true;
+                            drop(w);
+                            if self.phase == Phase::HandsFree || self.phase == Phase::Holding {
+                                self.cancel();
+                            }
+                            self.learning = true;
+                            self.listen_now(Some(12.0));
+                            self.needs_voice = true;
+                        }
+                        _ => w.set(&msg),
+                    }
                 }
                 Some("toggle") => self.toggle(),
                 // The panel's mic picker: the list, and a pick (a name from it; none or "" is the default), used from the
@@ -1111,9 +1171,10 @@ fn main() {
     }
 
     let (tx, rx): (Sender<Ev>, Receiver<Ev>) = mpsc::channel();
+    let who: Arc<Mutex<whois::WhoIs>> = Arc::default();
     let (engine, engine_thread) = match &model {
         Some(dir) if model_present(dir) => {
-            let (jobs, handle) = spawn_engine(dir.clone(), tx.clone());
+            let (jobs, handle) = spawn_engine(dir.clone(), tx.clone(), who.clone());
             (Some(jobs), Some(handle))
         }
         _ => {
@@ -1122,6 +1183,7 @@ fn main() {
         }
     };
     let mut voice = Voice::new(engine, arg(&args, "--test-audio").map(PathBuf::from), tx.clone());
+    voice.who = who;
     if args.iter().any(|a| a == "--wake") {
         voice.set_wake(true);
     }

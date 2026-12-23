@@ -11,6 +11,8 @@ const FILE = path.join(DIR, 'calendar.json');
 export const MAX_FEEDS = 12, MAX_ICS = 12_000_000, REFRESH_MS = 20 * 60_000;
 const DAY = 864e5;
 const tidy = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+/** School's or their own: by the name they gave it, or where the link leads. */
+export const kindOf = (name, url = '') => (/school|canvas|class|homework|assignment/i.test(name) || /instructure\.com|canvas|schoology|classroom/i.test(url) ? 'school' : 'life');
 const hex = (n) => randomBytes(n).toString('hex');
 
 /** Every time something happens between two moments, from .ics text: repeats worked out, time zones applied. */
@@ -77,7 +79,7 @@ async function download(url) {
 export function createCalendar({ secrets, get = download, changed = () => {}, log = () => {} }) {
   const d = readJson(FILE, { backup: true }) ?? {};
   const events = (d.events ?? []).filter((e) => e?.id && Number.isFinite(e.start));
-  const feeds = (d.feeds ?? []).filter((f) => f?.id && f.name).map((f) => ({ id: f.id, name: f.name }));
+  const feeds = (d.feeds ?? []).filter((f) => f?.id && f.name).map((f) => ({ id: f.id, name: f.name, kind: f.kind === 'school' || f.kind === 'life' ? f.kind : kindOf(f.name) }));
   const texts = new Map(), state = new Map(); // feed id → its last .ics text; { at, error }
   const save = () => writeJson(FILE, { events, feeds }, { backup: true });
   const secret = (id) => `calendar-${id}`;
@@ -102,11 +104,11 @@ export function createCalendar({ secrets, get = download, changed = () => {}, lo
       return running;
     },
     range(from, to) {
-      const out = events.filter((e) => e.end >= from && e.start <= to).map((e) => ({ ...e, source: 'Jarvis' }));
+      const out = events.filter((e) => e.end >= from && e.start <= to).map((e) => ({ ...e, kind: e.kind === 'school' ? 'school' : 'life', source: 'Jarvis' }));
       for (const f of feeds) {
         const t = texts.get(f.id);
         if (!t) continue;
-        try { out.push(...readIcs(t, from, to).map((e, i) => ({ ...e, id: `${f.id}:${i}:${e.start}`, source: f.name }))); }
+        try { out.push(...readIcs(t, from, to).map((e, i) => ({ ...e, id: `${f.id}:${i}:${e.start}`, kind: f.kind, source: f.name }))); }
         catch (e) { state.set(f.id, { at: Date.now(), error: "Couldn't read that calendar." }); log('calendar', { feed: f.id, error: String(e?.message ?? e).slice(0, 120) }); }
       }
       return out.sort((a, b) => a.start - b.start || Number(b.allDay) - Number(a.allDay));
@@ -119,18 +121,19 @@ export function createCalendar({ secrets, get = download, changed = () => {}, lo
       return list;
     },
     today(now = Date.now()) { const s = new Date(now); s.setHours(0, 0, 0, 0); return api.range(s.getTime() + 1, s.getTime() + DAY - 1); },
-    async add({ title, start, end, allDay = false, place = '' }) {
+    async add({ title, start, end, allDay = false, place = '', kind = 'life' }) {
       const t = tidy(title, 200);
       if (!t || !Number.isFinite(start)) throw new Error('An event needs a name and a time.');
-      const e = { id: `e${hex(4)}`, title: t, start, end: Number.isFinite(end) && end > start ? end : start + (allDay ? DAY : 36e5), allDay: !!allDay, place: tidy(place, 160) };
+      const e = { id: `e${hex(4)}`, title: t, start, end: Number.isFinite(end) && end > start ? end : start + (allDay ? DAY : 36e5), allDay: !!allDay, place: tidy(place, 160), kind: kind === 'school' ? 'school' : 'life' };
       events.push(e); cache = null; await save(); changed();
       return e;
     },
     async remove(id) { const i = events.findIndex((e) => e.id === id); if (i < 0) return null; const [e] = events.splice(i, 1); cache = null; await save(); changed(); return e; },
-    async addFeed(name, raw) {
+    async setKind(id, kind) { const f = feeds.find((x) => x.id === id); if (f && ['school', 'life'].includes(kind)) { f.kind = kind; cache = null; await save(); changed(); } },
+    async addFeed(name, raw, kind = null) {
       if (feeds.length >= MAX_FEEDS) throw new Error(`There are already ${MAX_FEEDS} calendars.`);
       const url = icsUrl(raw), text = await get(url); // checked before it's kept
-      const f = { id: `c${hex(4)}`, name: tidy(name, 40) || 'Calendar' };
+      const f = { id: `c${hex(4)}`, name: tidy(name, 40) || 'Calendar', kind: kind === 'school' || kind === 'life' ? kind : kindOf(name, url) };
       await secrets.set(secret(f.id), url);
       feeds.push(f); texts.set(f.id, text); state.set(f.id, { at: Date.now(), error: null });
       cache = null; await save(); changed();

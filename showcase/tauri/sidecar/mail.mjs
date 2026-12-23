@@ -116,3 +116,25 @@ export function createMail({ account, password, sort = null, sorting = () => tru
     clear() { items = []; known.clear(); state = { at: null, error: null, busy: false }; changed(); },
   };
 }
+
+/**
+ * Every inbox together, and each by itself. accounts: () => [{ id, email, host }]; password: (id). Messages taken off the list
+ * (hide) are only taken off here: nothing in the mailbox changes.
+ */
+export function createInboxes({ accounts, password, saved = () => [], keep = () => {}, changed = () => {}, make = createMail, ...rest }) {
+  const boxes = new Map(); let hidden = new Map(saved());
+  const box = (a) => { let b = boxes.get(a.id); if (!b) { b = make({ ...rest, changed, account: () => accounts().find((x) => x.id === a.id) ?? null, password: () => password(a.id) }); boxes.set(a.id, b); } return b; };
+  const list = () => accounts().map((a) => [a, box(a)]), items = () => list().flatMap(([a, b]) => b.items().map((m) => ({ ...m, key: `${a.id}:${m.key}`, box: a.id }))).filter((m) => !hidden.has(m.key)).sort((x, y) => y.at - x.at);
+  const store = () => { hidden = new Map([...hidden].sort((x, y) => y[1] - x[1]).slice(0, 1500)); keep([...hidden]); };
+  return {
+    refresh: () => { for (const id of boxes.keys()) if (!accounts().some((a) => a.id === id)) boxes.delete(id); return Promise.all(list().map(([, b]) => b.refresh())); },
+    items, top: (n = 5, level = 2) => items().filter((m) => m.unread && m.level >= level).sort((x, y) => y.level - x.level || y.at - x.at).slice(0, n),
+    /** Off the list here: one, several, or everything already read. */
+    hide(keys) { for (const k of keys) hidden.set(String(k), Date.now()); store(); changed(); },
+    hideRead(id = null) { const l = items().filter((m) => !m.unread && (!id || m.box === id)); for (const m of l) hidden.set(m.key, Date.now()); store(); changed(); return l.length; },
+    unhide() { hidden.clear(); store(); changed(); }, hidden: () => hidden.size,
+    boxes: () => list().map(([a, b]) => ({ id: a.id, email: a.email, ...b.state() })),
+    state() { const s = list().map(([, b]) => b.state()), bad = list().filter(([, b]) => b.state().error); return { at: s.length ? Math.max(0, ...s.map((x) => x.at ?? 0)) || null : null, busy: s.some((x) => x.busy), error: bad.length ? `${bad.length < s.length ? `${bad[0][0].email}: ` : ''}${bad[0][1].state().error}` : null }; },
+    drop(id) { boxes.delete(id); for (const k of hidden.keys()) if (k.startsWith(`${id}:`)) hidden.delete(k); store(); changed(); },
+  };
+}

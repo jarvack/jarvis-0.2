@@ -1,11 +1,13 @@
 // The parts this fork added: instant commands, routines, lists, costs, calendar, mail, weather and the briefing.
 import assert from 'node:assert/strict';
-import { quickCommand, quickLine } from '../quick.mjs';
-import { alike, cleanStep, deleteRoutine, listRoutines, matchRoutine, reloadRoutines, runSteps, saveRoutine } from '../routines.mjs';
+import { plain, quickCommand, quickLine } from '../quick.mjs';
+import { alike, cleanStep, deleteRoutine, listRoutines, matchRoutine, reloadRoutines, runSteps, saveRoutine, stepText } from '../routines.mjs';
 import { addItems, allLists, changeItem, clearDone, deleteList, reloadLists } from '../lists.mjs';
 import { costOf, dollars, overCap } from '../costs.mjs';
-import { createCalendar, icsUrl, readIcs } from '../calendar.mjs';
-import { createMail, guess, mailTrouble, parseSort, plainText, readInbox, sortInput } from '../mail.mjs';
+import { createCalendar, kindOf, icsUrl, readIcs } from '../calendar.mjs';
+import { createLights, homeAddress, lightCommand, unxor, xor } from '../kasa.mjs';
+import { awake, createNotices, notices } from '../notices.mjs';
+import { createInboxes, createMail, guess, mailTrouble, parseSort, plainText, readInbox, sortInput } from '../mail.mjs';
 import { findPlace, readWeather, weatherLine } from '../weather.mjs';
 import { briefAsk, briefFacts, briefNote } from '../brief.mjs';
 import { createUsageLog } from '../usage.mjs';
@@ -143,6 +145,8 @@ END:VCALENDAR`.replace(/\n/g, '\r\n');
   await flushWrites();
   const { readFileSync } = await import('node:fs'); const { DIR } = await import('../store.mjs');
   assert.ok(!readFileSync(`${DIR}/calendar.json`, 'utf8').includes('SECRET'), 'the private link is never in the file');
+  assert.deepEqual(cal.range(at('2026-12-09T00:00:00Z'), at('2026-12-09T23:59:00Z')).map((e) => [e.title, e.kind]).sort(), [['Dentist', 'life'], ['Essay due', 'school']], 'school and life stay apart');
+  await cal.setKind(f.id, 'life'); assert.equal(cal.feeds()[0].kind, 'life'); assert.deepEqual([kindOf('Family'), kindOf('Calendar', 'https://x.instructure.com/feeds/a.ics')], ['life', 'school']);
   await cal.removeFeed(f.id); assert.equal(kept.size, 0);
 }
 
@@ -177,6 +181,35 @@ assert.match(mailTrouble({ authenticationFailed: true }, 'imap.gmail.com'), /app
   assert.equal(sorted, 1, 'only new unread ones, once each'); assert.deepEqual(mail.top().map((m) => m.why), ['Practice is at 5']);
   const bad = createMail({ account: () => ({ email: 'u', host: 'imap.gmail.com' }), password: async () => 'p', read: async () => { throw Object.assign(new Error('x'), { authenticationFailed: true }); } });
   await bad.refresh(); assert.match(bad.state().error, /app password/);
+  // Several inboxes: together, apart, and cleared from the list without touching a mailbox.
+  const two = [{ id: 'a', email: 'me@gmail.com', host: 'h' }, { id: 'b', email: 'me@school.org', host: 'h' }]; let hidden = [];
+  const one = (n, unread) => ({ key: n, from: n, address: 'x@y.org', subject: n, snippet: '', at: n.length, unread, bulk: false });
+  const all = createInboxes({ accounts: () => two, password: async (id) => id, saved: () => hidden, keep: (k) => { hidden = k; }, read: async ({ pass }) => (pass === 'a' ? [one('1', true), one('22', false)] : [one('1', true)]), sort: async () => new Map() });
+  await all.refresh(); assert.deepEqual(all.items().map((m) => m.key).sort(), ['a:1', 'a:22', 'b:1']); assert.deepEqual(all.boxes().map((b) => b.email), ['me@gmail.com', 'me@school.org']);
+  all.hide(['a:1']); assert.deepEqual(all.items().map((m) => m.key).sort(), ['a:22', 'b:1']); assert.equal(all.hideRead('b'), 0); assert.equal(all.hideRead(), 1); await all.refresh(); assert.equal(all.items().length, 1, 'and stays cleared');
+  assert.equal(hidden.length, 2); two.pop(); await all.refresh(); assert.equal(all.items().length, 0); all.drop('b'); all.unhide(); assert.equal(all.items().length, 2);
+}
+
+// ---------- lights ----------
+{
+  assert.deepEqual(['turn on the lights', 'lights off', 'turn off the desk lamp', 'switch my bedroom light on', 'dim the lights to 30 percent', 'turn on the tv', 'turn off the lights in 5 minutes'].map((s) => { const c = lightCommand(plain(s)); return c && [c.on, c.name, c.level]; }), [[true, '', null], [false, '', null], [false, 'desk', null], [true, 'bedroom', null], [true, '', 30], null, null]);
+  assert.equal(unxor(xor('{"a":"é"}')), '{"a":"é"}'); assert.ok(homeAddress('192.168.1.9') && homeAddress('10.0.0.2') && homeAddress('172.16.4.1')); for (const ip of ['8.8.8.8', '127.0.0.1', '172.40.0.1', '169.254.1.1', 'x']) assert.ok(!homeAddress(ip), ip);
+  let kept = [], found = [{ ip: '192.168.1.9', info: { system: { get_sysinfo: { deviceId: 'D', alias: 'Desk', model: 'HS103(US)', relay_state: 1 } } } }, { ip: '192.168.1.10', info: { system: { get_sysinfo: { deviceId: 'S', model: 'HS300', children: [{ id: '00', alias: 'Fan', state: 0 }, { id: '01', alias: 'LED strip', state: 1 }] } } } }];
+  const l = createLights({ account: async () => null, saved: () => kept, keep: (x) => { kept = x; }, find: async () => found });
+  await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on]), [['Desk', true], ['Fan', false], ['LED strip', true]]); assert.ok(l.known('desk lamp') && l.known('fan') && !l.known('kitchen'));
+  await l.rename('D', 'Reading lamp'); found = []; await l.refresh(); assert.deepEqual(l.state().list.map((x) => [x.name, x.on])[2], ['Reading lamp', null], 'one that is unplugged stays on the list'); await assert.rejects(l.turn(true, 'kitchen'), /don’t have a light called/);
+  assert.deepEqual(cleanStep({ do: 'lights', on: false, target: 'desk' }), { do: 'lights', on: false, target: 'desk' }); assert.equal(stepText({ do: 'lights', on: true, level: 40 }), 'Lights on at 40%');
+}
+
+// ---------- speaking up ----------
+{
+  const day = (h, m = 0, d = 0) => new Date(2026, 11, 22 + d, h, m).getTime(), base = { events: [{ title: 'Practice', start: day(18), place: 'Turf field' }, { title: 'Gov assessment', start: day(9, 0, 1) }], due: [{ id: '1', name: 'Problem set', course: 'Precalc', due: day(23, 59) }], mail: [{ key: 'k', from: 'Coach', why: 'Practice moved', subject: 's', level: 3, unread: true, at: day(17) }, { key: 'j', from: 'Bank', why: 'Possible scam', subject: 's', level: 3, unread: true, at: day(17) }] };
+  const ids = (now, more = {}) => notices({ ...base, now, ...more }).map((n) => n.id.split(':')[0]);
+  assert.deepEqual(ids(day(17, 20)), ['tonight', 'soon', 'tomorrow', 'mail']); assert.equal(ids(day(17, 50))[0], 'now'); assert.deepEqual(ids(day(12), { mail: [] }), []); assert.deepEqual(ids(day(17, 20), { level: 'off' }), []); assert.deepEqual(ids(day(17, 20), { level: 'little' }), ['tonight']);
+  assert.match(notices({ ...base, now: day(17, 20), rain: () => 80 })[1].text, /^Practice in 40 minutes, sir, at Turf field\. You may want a jacket/);
+  let kept = {}; const t = createNotices({ saved: () => kept, keep: (k) => { kept = k; } }), list = notices({ ...base, now: day(17, 20) });
+  const a = t.next(list, day(17, 20)); t.told(a, day(17, 20)); assert.equal(t.next(list, day(17, 21)), null, 'not one after another'); assert.notEqual(t.next(list, day(17, 30)).id, a.id, 'nothing twice'); assert.notEqual(createNotices({ saved: () => kept, keep() {} }).next(list, day(17, 30)).id, a.id, 'nor after a restart');
+  assert.deepEqual([awake(day(3)), awake(day(9)), awake(day(1), 9, 2), awake(day(5), 9, 2)], [false, true, true, false]);
 }
 
 // ---------- weather ----------

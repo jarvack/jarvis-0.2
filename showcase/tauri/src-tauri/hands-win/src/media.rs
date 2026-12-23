@@ -194,3 +194,53 @@ pub fn volume(word: &str, app: Option<&str>) -> Result<Value, String> {
         Ok(json!({ "ok": true, "volume": level, "was": now, "muted": v.GetMute().is_ok_and(|m| m.as_bool()) }))
     }
 }
+
+/// Turns what's playing down while they talk, each app by itself in Windows' mixer. → what to put back, for `unduck`.
+/// Only apps Windows lists as playing music or video: never a call, a game or Jarvis' own voice.
+pub fn duck(share: f32) -> Result<Value, String> {
+    let ids: Vec<String> = sessions()?.0.iter().filter(|s| playing(s)).filter_map(|s| s.SourceAppUserModelId().ok()).map(|h| h.to_string()).collect();
+    let mut saved = vec![];
+    if !ids.is_empty() {
+        each_session(|pid, app, exe, v| unsafe {
+            if ids.iter().any(|id| crate::sound::plays(id, &app, &exe)) {
+                let now = v.GetMasterVolume().unwrap_or(1.0);
+                if now > 0.02 && v.SetMasterVolume(now * share, std::ptr::null()).is_ok() {
+                    saved.push(json!([pid, now]));
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(json!({ "ok": true, "saved": saved }))
+}
+
+/// Puts back what duck turned down, unless the user has moved it themselves since.
+pub fn unduck(saved: &str, share: f32) -> Result<Value, String> {
+    let list: Vec<(u32, f32)> = serde_json::from_str(saved).map_err(|e| e.to_string())?;
+    each_session(|pid, _, _, v| unsafe {
+        if let Some((_, was)) = list.iter().find(|(p, _)| *p == pid) {
+            let now = v.GetMasterVolume().unwrap_or(1.0);
+            if (now - was * share).abs() < 0.03 {
+                let _ = v.SetMasterVolume(was.clamp(0.0, 1.0), std::ptr::null());
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(json!({ "ok": true }))
+}
+
+fn each_session(mut f: impl FnMut(u32, String, String, ISimpleAudioVolume)) -> windows::core::Result<()> {
+    unsafe {
+        let m: IAudioSessionManager2 = speakers()?.Activate(CLSCTX_ALL, None)?;
+        let list = m.GetSessionEnumerator()?;
+        for i in 0..list.GetCount()? {
+            let Ok(s) = list.GetSession(i) else { continue };
+            let pid = s.cast::<IAudioSessionControl2>().and_then(|c| c.GetProcessId()).unwrap_or(0);
+            if pid != 0 {
+                let (app, exe) = proc_names(pid);
+                f(pid, app, exe, s.cast()?);
+            }
+        }
+    }
+    Ok(())
+}

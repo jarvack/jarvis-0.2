@@ -11,6 +11,7 @@ mod sidecar;
 #[cfg(target_os = "macos")]
 mod snapshot;
 mod tap;
+mod grades;
 mod voice;
 
 use std::fs::OpenOptions;
@@ -2230,6 +2231,15 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         Some("wake_hold") => to_voice(app, &json!({ "cmd": "wake_hold", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
         // Jarvis is speaking and may be talked over: after how many words, and what he's saying (so his own voice doesn't count).
         Some("barge") => to_voice(app, &json!({ "cmd": "barge", "on": msg.get("on").and_then(Value::as_bool) == Some(true), "words": msg.get("words"), "said": msg.get("said") })),
+        // Whose voice he answers to (voice-win/src/whois.rs): settings, and learning it.
+        Some("voice_id") => {
+            let mut m = msg.clone();
+            m["cmd"] = json!("voiceid");
+            to_voice(app, &m);
+        }
+        // The window the user signs in to their gradebook in (grades.rs).
+        Some("grades_open") => grades::open(app, msg.get("url").and_then(Value::as_str).unwrap_or(""), msg.get("show").and_then(Value::as_bool) != Some(false)),
+        Some("grades_close") => grades::close(app),
         // The live mic level in the panel and the dashboard.
         Some("meter") => to_voice(app, &json!({ "cmd": "meter", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
         // Esc while it's listening: drop the take.

@@ -1,6 +1,62 @@
 {
   "updates": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "new",
+          "title": "I know your voice",
+          "text": "Teach me in a minute under Settings. Others in the room and the TV get ignored."
+        },
+        {
+          "kind": "new",
+          "title": "Speaking up",
+          "text": "Practice in 40 minutes, work due tonight, a test tomorrow. You choose how much."
+        },
+        {
+          "kind": "new",
+          "title": "Recommendations",
+          "text": "What to do in each class, and play it out to see what it does to your grade."
+        },
+        {
+          "kind": "new",
+          "title": "Lights",
+          "text": "Kasa lights and plugs: lights off, turn on the desk lamp, or a step in a routine."
+        },
+        {
+          "kind": "new",
+          "title": "More inboxes",
+          "text": "Link up to five, seen together or one by one, and clear what you've read."
+        },
+        {
+          "kind": "new",
+          "title": "School and Life calendars",
+          "text": "Kept apart, or both at once. You can also follow the weather in other towns."
+        },
+        {
+          "kind": "new",
+          "title": "Camera",
+          "text": "Off until you say so. I greet you when you sit down, and look when you ask."
+        },
+        {
+          "kind": "new",
+          "title": "Watch",
+          "text": "Search one film across your streaming services and the free ones."
+        },
+        {
+          "kind": "improved",
+          "title": "Grades",
+          "text": "Sign in with Grade Melon in its own window. Tick homework off and it stays in Canvas."
+        },
+        {
+          "kind": "improved",
+          "title": "Smoother",
+          "text": "God's Eye View has less to draw, and music dips while we talk."
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-22",
       "items": [
@@ -1486,17 +1542,6 @@
           "kind": "new",
           "title": "Privacy notice",
           "text": "I wrote down exactly what Jarvis does with your data. Short version: I collect nothing."
-        }
-      ]
-    },
-    {
-      "version": "0.1.28",
-      "date": "2026-11-08",
-      "items": [
-        {
-          "kind": "fixed",
-          "title": "Steps said once, not twice",
-          "text": "Guided steps were sometimes read out twice. Now you hear each one once."
         }
       ]
     }

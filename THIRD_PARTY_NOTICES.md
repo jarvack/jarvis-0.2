@@ -21,6 +21,9 @@ Jarvis is a modified version of [Roamies](https://github.com/KenKaiii/Roamies) b
 | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org), [OpenStreetMap](https://www.openstreetmap.org/copyright) | map tiles, fetched when the map is open | ODbL data; credited on the map |
 | [world-atlas](https://github.com/topojson/world-atlas) 2.0.2 (Natural Earth) | the globe's outlines | ISC; data public domain |
 | [mendeleev](https://github.com/lmmentel/mendeleev), [RDKit](https://www.rdkit.org) | worked out the element figures and molecule shapes in `showcase/dashboard/data/` | MIT; BSD-3-Clause |
+| [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ (VoxCeleb), [packaged by sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | tells the user's voice from others, on this PC; downloaded when they teach it, not bundled | Apache-2.0 code, CC BY 4.0 model |
+| [@vladmandic/face-api](https://github.com/vladmandic/face-api) 1.7.15, with its tiny face detector and TensorFlow.js | notices someone sitting down, on this PC, in `showcase/dashboard/vendor/face/` | MIT; TensorFlow.js Apache-2.0 |
+| [python-kasa](https://github.com/python-kasa/python-kasa) | its notes on how Kasa devices talk; no code from it is included | GPL-3.0 |
 | [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) 0.4.0 by Bilawal Sidhu, with CesiumJS and its other parts | the World tab: built unmodified by `showcase/world/pack.mjs`, downloaded when asked for, with its own license, notices and data sources inside | MIT; CesiumJS Apache-2.0 |
 | [connect](https://github.com/senchalabs/connect) 3.7.0 | serves it on this PC | MIT |
 | [Open-Meteo](https://open-meteo.com) | weather and town lookup | CC BY 4.0 data |

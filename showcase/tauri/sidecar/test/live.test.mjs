@@ -40,7 +40,7 @@ assert.ok(LIVE_WAIT >= 3 && LIVE_WAIT <= 15, 'within what the voice helper allow
     const sent = [];
     vm.runInNewContext(`${ready}\nonVoice({ type: 'voice_ready' })`, {
       config: { voice: true, wakeWord: true, wakeName: 'Jarvis', mic: 'USB' }, WAKE_OK: true, VOICE_OK: true,
-      NEEDS_MODEL: true, MAC: false, MODEL_DIR: 'model', wakeName, pauseSeconds, SETTINGS, voiceReady: () => true, notchMode: () => 'off', wakeHeld, send: m => sent.push(m),
+      NEEDS_MODEL: true, MAC: false, MODEL_DIR: 'model', wakeName, pauseSeconds, SETTINGS, voiceReady: () => true, notchMode: () => 'off', wakeHeld, voiceIdConfig() {}, send: m => sent.push(m),
     });
     assert.deepEqual(sent.map(m => m.type), [...(wakeHeld ? ['wake_hold'] : []), 'voice_mic', 'voice_config', 'pill']);
     assert.equal(sent.find(m => m.type === 'voice_mic').id, 'USB');

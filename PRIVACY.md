@@ -26,13 +26,26 @@ key) receives:
 **GitHub** is used to check for and download updates, and to download a skill when you ask Jarvis to install one
 (the link you gave, or the page it found for it).
 
-**StudentVUE** and **Canvas**, only if you link them, receive your sign-in at the address you typed, to read your
-grades and homework. They're kept on your computer. The AI gets them only when you ask it something about school.
+**Grade Melon** (or your own copy of it), only if you use it, opens in a window of its own where you sign in yourself. That
+site and its server handle your school password; Jarvis never sees or keeps it, and only takes the gradebook the site shows.
+**Canvas**, only if you link it, receives the token you typed. Both are only read and kept on your computer. The AI gets
+them only when you ask it something about school.
+
+**Your webcam** is off until you switch it on, and runs only while the dashboard is open. Noticing that someone sat down
+happens on your computer. A picture leaves it only when you ask Jarvis to look at something: that one goes to your AI
+provider with the question. No pictures are kept.
+
+**Your lights** (Kasa) are switched directly over your own network. If you give your Kasa sign-in, it's kept with your other
+keys and used only with the lights themselves.
+
+**The Watch tab** opens streaming sites and JustWatch in your browser, with the title you typed.
 
 **The World view**, only if you download it, fetches public map, flight, ship, weather and camera data from the sources
 it lists, and so shows them the places you look at.
 
-**Hugging Face** is used once, on Windows and Linux, to download the speech model.
+**Hugging Face** is used once, on Windows and Linux, to download the speech model. The model that learns your voice comes from
+**GitHub**, when you teach it. What it learns is a list of numbers in `Data/my-voice.json`, never a recording, and stays on
+your computer; **Forget my voice** deletes it.
 
 **Wikipedia** is used to fetch photos for photo cards, and websites' `favicon.ico` is fetched for source cards.
 
