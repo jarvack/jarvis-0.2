@@ -1,0 +1,77 @@
+// Things done the moment they're said, without asking the AI first: windows ("minimize Opera GX", "put Discord on the
+// left"), the dashboard, and stop. Only whole, plain commands count; anything longer goes to the AI as usual, and so
+// does a window command when no such window is open.
+const clean = (t) => String(t ?? '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' .+-]+/gu, ' ').replace(/\.(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+const FRONT = /^(?:(?:hey|ok|okay|yo|alright|so|um|uh)\s+)*(?:jarvis\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:just\s+)?(?:go ahead and\s+)?/;
+const BACK = /(?:\s+(?:please|for me|now|right now|real quick|quickly|sir|jarvis|thanks|thank you))+$/;
+export const plain = (t) => clean(t).replace(FRONT, '').replace(BACK, '').trim();
+
+const VERBS = [
+  [/^(?:minimi[sz]e|hide|put away|put down) (.+)$/, 'minimize'],
+  [/^(?:maximi[sz]e|full ?screen|make) (.+?)(?: (?:full ?screen|bigger|maximi[sz]ed))?$/, 'maximize'],
+  [/^(?:restore|unminimi[sz]e|bring back) (.+)$/, 'restore'],
+  [/^(?:close|quit|exit|close out(?: of)?|shut(?: down)?|kill) (.+)$/, 'close'],
+  [/^(?:switch (?:over )?to|go to|bring up|pull up|focus(?: on)?|show me|jump to|change to|swap to) (.+)$/, 'focus'],
+  [/^(?:keep|pin) (.+?) on top$/, 'pin'],
+  [/^(?:unpin|stop pinning) (.+)$/, 'unpin'],
+];
+const SIDE = { left: 'left', right: 'right', top: 'top', bottom: 'bottom', middle: 'center', center: 'center', centre: 'center', 'top left': 'top_left', 'top right': 'top_right', 'bottom left': 'bottom_left', 'bottom right': 'bottom_right' };
+const MOVE = /^(?:move|put|snap|send|throw|stick|place|drag) (.+?) (?:to|on|in|onto|over to)?\s*(?:the |my )?(top left|top right|bottom left|bottom right|left|right|top|bottom|middle|center|centre)(?: (?:side|half|corner)(?: of (?:the |my )?screen)?| of (?:the |my )?screen)?$/;
+const MONITOR = /^(?:move|put|send|throw|swap) (.+?) (?:to|on|onto|over to) (?:the |my )?(?:other|second|next|2nd) (?:monitor|screen|display)$/;
+const THIS = /^(?:this|it|that|this window|that window|the window|this app|the app|this one|window|current window)$/;
+// Words an app's name never has: with one of them it's a request for the AI ("close the tab", "show me how to…").
+const NOT_APP = /\b(?:tab|tabs|file|files|folder|account|deal|door|light|lights|how|what|why|when|where|who|and then|then|if|because|my (?:email|emails|calendar|day|list|reminders|schedule)|emails?|calendar|reminders?|list|schedule|conversation|chat|sure|a|an|some|me|you|page|website|today|tomorrow|tonight|yesterday|school|work|bed|sleep|video|song|volume|picture|map|globe)\b/;
+
+/** "opera gx and discord" → ['opera gx', 'discord'], '' for the window in front; null when it isn't apps. */
+function apps(text) {
+  const out = [];
+  for (let p of text.split(/\s*(?:,|\band\b|&|\bplus\b)\s*/)) {
+    p = p.replace(/^(?:the|my|all(?: of)?(?: the| my)?|every)\s+/, '').replace(/\s+(?:app|window|windows|application|program|browser)$/, '').trim();
+    if (!p) continue;
+    if (THIS.test(p)) { out.push(''); continue; }
+    if (p.split(' ').length > 4 || NOT_APP.test(p)) return null;
+    out.push(p);
+  }
+  return out.length && out.length <= 5 ? out : null;
+}
+
+// Its own tabs, by what people call them.
+export const TABS = { home: 'home', main: 'home', calendar: 'calendar', schedule: 'calendar', lists: 'lists', list: 'lists', reminders: 'lists', 'to do list': 'lists', email: 'mail', emails: 'mail', mail: 'mail', inbox: 'mail', routines: 'routines', routine: 'routines', globe: 'globe', earth: 'globe', world: 'globe', 'solar system': 'solar', planets: 'solar', space: 'solar', elements: 'elements', 'periodic table': 'elements', element: 'elements', compounds: 'elements', molecules: 'elements', map: 'map', 'town map': 'map', costs: 'costs', cost: 'costs', spending: 'costs', settings: 'settings' };
+
+/** What was said → { do: 'window', action, apps } | { do: 'dashboard', … } | { do: 'stop' } | { do: 'brief' }, or null. */
+export function quickCommand(text) {
+  const t = plain(text);
+  if (!t || t.length > 90) return null;
+  if (/^(?:stop|stop talking|be quiet|quiet|shut up|hush|enough|that's enough|never ?mind|cancel|silence)$/.test(t)) return { do: 'stop' };
+  if (/^(?:(?:give me|read me|do|what's) )?(?:my |the )?(?:morning |daily )?(?:briefing|brief)$|^brief me$|^catch me up$/.test(t)) return { do: 'brief' };
+  if (/^(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all|all (?:the |my )?windows|every window)|hide everything|clear (?:the |my )?(?:screen|desktop))$/.test(t)) return { do: 'window', action: 'minimize_all', apps: [''] };
+  let m = /^minimi[sz]e (?:everything|all(?: windows)?) (?:except|but)(?: for)? (.+)$/.exec(t);
+  if (m) { const a = apps(m[1]); return a?.length === 1 ? { do: 'window', action: 'minimize_others', apps: a } : null; }
+  // The dashboard
+  if (/^(?:open|show|launch|bring up|pull up|start)(?: me)?(?: up)? (?:the |your |my )?(?:full ?screen )?dashboard$|^dashboard$/.test(t)) return { do: 'dashboard', on: true };
+  if (/^(?:close|hide|exit|leave|quit|minimi[sz]e|shut) (?:the |your |my )?dashboard$/.test(t)) return { do: 'dashboard', on: false };
+  m = /^(?:open|show(?: me)?|bring up|pull up|go to|switch to)(?: up)? (?:the |my )?(.+?)(?: (?:tab|page|panel|view))?(?: on (?:the |my )?dashboard)?$/.exec(t);
+  if (m && Object.hasOwn(TABS, m[1])) return { do: 'dashboard', on: true, tab: TABS[m[1]] };
+  // Windows
+  m = MONITOR.exec(t);
+  if (m) { const a = apps(m[1]); return a ? { do: 'window', action: 'other_monitor', apps: a } : null; }
+  m = MOVE.exec(t);
+  if (m) { const a = apps(m[1]); return a ? { do: 'window', action: SIDE[m[2]], apps: a } : null; }
+  for (const [re, action] of VERBS) {
+    m = re.exec(t);
+    if (!m) continue;
+    if (action === 'maximize' && /^make /.test(t) && !/(?:full ?screen|bigger|maximi[sz]ed)$/.test(t)) return null;
+    const a = apps(m[1]);
+    return a ? { do: 'window', action, apps: a } : null;
+  }
+  return null;
+}
+
+const DONE = { minimize: 'Minimised', maximize: 'Maximised', restore: 'Restored', close: 'Closed', focus: 'Here is', left: 'On the left', right: 'On the right', top: 'On top', bottom: 'Along the bottom', center: 'Centred', other_monitor: 'Moved across', pin: 'Keeping on top:', unpin: 'Unpinned', top_left: 'Top left', top_right: 'Top right', bottom_left: 'Bottom left', bottom_right: 'Bottom right' };
+/** A few words for what was done. */
+export function quickLine(action, names) {
+  if (action === 'minimize_all') return 'Desktop clear, sir.';
+  if (action === 'minimize_others') return 'Everything else is out of the way.';
+  const who = names.filter(Boolean).join(' and ');
+  return who ? `${DONE[action] ?? 'Done'} ${who}.` : 'Done, sir.';
+}

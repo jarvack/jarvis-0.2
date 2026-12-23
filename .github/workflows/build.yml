@@ -1,0 +1,132 @@
+# Builds Jarvis for Windows on every push to main, checks it, and publishes it as a release. The app looks at the newest
+# release by itself, so an update is: push, wait for the green tick, press Update in Jarvis.
+# Needs one repository secret: TAURI_SIGNING_PRIVATE_KEY (its public half is plugins.updater.pubkey in tauri.conf.json).
+name: Build Jarvis
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: showcase/tauri
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      SIGNING: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is the signing key there?
+        if: env.SIGNING != 'true'
+        run: |
+          echo "::error::Add the repository secret TAURI_SIGNING_PRIVATE_KEY first: Settings, Secrets and variables, Actions, New repository secret."
+          exit 1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: showcase/tauri/sidecar/package-lock.json
+
+      - name: Install and test the app core
+        working-directory: showcase/tauri/sidecar
+        run: npm ci && npm test
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            showcase/tauri/src-tauri -> target
+            showcase/tauri/src-tauri/voice-win -> target
+            showcase/tauri/src-tauri/hands-win -> target
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # Each build is one version higher (0.2.1, 0.2.2, …) and updates from this repository's releases.
+      - name: Set the version and where updates come from
+        run: |
+          node -e '
+            const fs = require("fs"), f = "src-tauri/tauri.conf.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            const [a, b] = c.version.split(".");
+            c.version = `${a}.${b}.${process.env.GITHUB_RUN_NUMBER}`;
+            c.bundle.createUpdaterArtifacts = true;
+            c.plugins.updater.endpoints = [`https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`];
+            fs.writeFileSync(f, JSON.stringify(c, null, 2));
+            fs.appendFileSync(process.env.GITHUB_ENV, `VERSION=${c.version}\n`);
+          '
+
+      - name: Build the installer
+        env:
+          TAURI_BUNDLES: nsis
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: ./build.sh release --target "$TARGET"
+
+      - name: Test the Windows helpers
+        run: |
+          cargo test --release --locked --manifest-path src-tauri/voice-win/Cargo.toml --target "$TARGET"
+          cargo test --release --locked --manifest-path src-tauri/hands-win/Cargo.toml --target "$TARGET"
+          "src-tauri/binaries/roamies-hands-$TARGET.exe" --self-test
+          "src-tauri/binaries/roamies-voice-$TARGET.exe" --test-ort --ort "$(cygpath -w "$PWD/src-tauri/onnxruntime/onnxruntime.dll")"
+
+      # Minimise, bring back, maximise and move a real Notepad. Shown but never blocks a release: the build machine's
+      # desktop can misbehave in ways a real PC doesn't.
+      - name: Try window control on a real window
+        continue-on-error: true
+        run: '"src-tauri/binaries/roamies-hands-$TARGET.exe" --smoke'
+
+      # Installs it the way you would, opens the dashboard and checks it keeps running.
+      - name: Install it and start it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "src-tauri/target/$env:TARGET/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw 'No installer was built' }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "The installer failed (exit code $($p.ExitCode))" }
+          $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Jarvis'), (Join-Path $env:ProgramFiles 'Jarvis') -Filter roamies.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'The app is not where the installer puts it' }
+          $data = Join-Path $env:RUNNER_TEMP 'jarvis-data'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'sidekick.json') '{"onboarded":true,"setupVersion":2,"voice":false,"dashStart":true}'
+          $env:ROAMIES_DATA_DIR = $data
+          $run = Start-Process -FilePath $app.FullName -PassThru
+          $started = $false
+          for ($i = 0; $i -lt 60 -and -not $run.HasExited -and -not $started; $i++) {
+            Start-Sleep -Seconds 1
+            $started = [bool](Get-ChildItem (Join-Path $data 'Roamies/Data/logs') -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet)
+          }
+          Start-Sleep -Seconds 8
+          $alive = -not $run.HasExited
+          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null }
+          if (-not ($started -and $alive)) { throw "Jarvis didn't start (started: $started, still running: $alive)" }
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export DIR="src-tauri/target/$TARGET/release/bundle/nsis"
+          export FILE="$(basename "$DIR"/*-setup.exe)"
+          node -e '
+            const fs = require("fs"), { VERSION, FILE, DIR, GITHUB_REPOSITORY } = process.env;
+            const signature = fs.readFileSync(`${DIR}/${FILE}.sig`, "utf8").trim(), url = `https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${FILE}`;
+            fs.writeFileSync("latest.json", JSON.stringify({ version: VERSION, notes: `Jarvis ${VERSION}`, pub_date: new Date().toISOString(), platforms: { "windows-x86_64": { signature, url } } }, null, 2));
+          '
+          gh release create "v$VERSION" "$DIR/$FILE" "$DIR/$FILE.sig" latest.json --title "Jarvis $VERSION" --target "$GITHUB_SHA" --notes "Download **$FILE** and run it. Already have Jarvis? It updates itself: Settings, Updates."

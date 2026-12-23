@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title>
+<link rel="stylesheet" href="dash.css">
+</head>
+<body class="fx">
+<div class="backdrop" aria-hidden="true"><i></i></div>
+<header class="bar">
+  <div class="brand" id="brand"></div>
+  <nav id="tabs" role="tablist" aria-label="Dashboard"></nav>
+  <div class="bar-end">
+    <button class="chip" id="update" hidden></button>
+    <time id="clock"></time>
+    <div class="win"><button id="w-min" aria-label="Minimise"></button><button id="w-full" aria-label="Switch full screen"></button><button id="w-close" aria-label="Close the dashboard"></button></div>
+  </div>
+</header>
+<main id="main"></main>
+<footer class="dock">
+  <button class="talk" id="talk" aria-label="Talk to Jarvis"><canvas id="wave" aria-hidden="true"></canvas><span id="talk-label">Talk</span></button>
+  <form id="ask"><input id="ask-text" type="text" maxlength="2000" autocomplete="off" placeholder="Ask Jarvis, or say “Hey Jarvis”" aria-label="Ask Jarvis"><button type="submit">Send</button></form>
+  <div class="maker" id="maker" title="Borman Industries"></div>
+</footer>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
