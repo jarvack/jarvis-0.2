@@ -11,7 +11,7 @@ import { canvasHost, readCanvas } from '../canvas.mjs';
 import { createSchool, needText } from '../school.mjs';
 import { cleanLink, findSaved, musicCommand, playButton, saveMusic, spotifyLink } from '../music.mjs';
 import { modeCommand } from '../modes.mjs';
-import { createWorld, worldCommand, worldHash } from '../world.mjs';
+import { TAR, createWorld, worldCommand, worldHash } from '../world.mjs';
 import { quickCommand } from '../quick.mjs';
 import { cleanStep, stepText } from '../routines.mjs';
 import { BLOCK, SAFE, checkOpen } from '../safety.mjs';
@@ -146,7 +146,7 @@ assert.equal(worldHash({ lat: 35.68, lon: 139.7, layers: ['flights', 'ships'] })
   mkdirSync(path.join(src, 'server'), { recursive: true }); mkdirSync(here); mkdirSync(dir);
   writeFileSync(path.join(src, 'jarvis.json'), '{}'); writeFileSync(path.join(src, 'package.json'), '{"type":"module"}');
   writeFileSync(path.join(src, 'server/jarvis.js'), "console.log(JSON.stringify({port:4321}));process.stdin.on('end',()=>process.exit()).resume();");
-  execFileSync('tar', ['-czf', path.join(t, 'p.tgz'), '-C', src, '.']);
+  execFileSync(TAR, ['-czf', path.join(t, 'p.tgz'), '-C', src, '.']);
   const bytes = readFileSync(path.join(t, 'p.tgz')), sha256 = createHash('sha256').update(bytes).digest('hex'), body = (b) => async () => ({ ok: true, body: (async function* () { yield b.subarray(0, 100); yield b.subarray(100); })() });
   writeFileSync(path.join(here, 'world.json'), JSON.stringify({ id: 'w1', url: 'https://x/p.tgz', bytes: bytes.length, sha256 }));
   const bad = createWorld({ dir, here, get: body(Buffer.concat([bytes.subarray(0, -1), Buffer.from([1])])) });

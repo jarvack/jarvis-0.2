@@ -8,6 +8,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const PORT = 41733;
+// Windows 10 and 11 come with tar. By its full path: Git's own, often first on PATH, reads "C:" as another computer.
+export const TAR = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 export const LAYERS = { flights: 'f', planes: 'f', aircraft: 'f', satellites: 's', earthquakes: 'e', quakes: 'e', ships: 'a', boats: 'a', vessels: 'a', cameras: 'c', 'traffic cameras': 'c', traffic: 't', trains: '02', transit: 'j', buses: 'j', radar: 'v', rain: 'v', weather: 'v.o', clouds: 'o', lightning: 'l', wind: 'k', hurricanes: 'y', cyclones: 'y', storms: 'y.l', launches: 'x', rockets: 'x', 'rocket launches': 'x', fires: 'w.2', wildfires: 'w.2', news: '00', military: 'm', 'military aircraft': 'm', 'submarine cables': 'u', 'air quality': '4', shipwrecks: '01', wildlife: '9' };
 /** Where to look and what to switch on → the link part the app reads. null: leave it as it is. */
 export function worldHash({ lat, lon, alt = null, layers = null } = {}) {
@@ -51,9 +53,7 @@ export function createWorld({ dir, here, changed = () => {}, log = () => {}, get
       if (sum.digest('hex') !== want.sha256) throw new Error('The download was damaged. Try again.');
       set('unpacking');
       const temp = `${at()}.new`; await fs.rm(temp, { recursive: true, force: true }); await fs.mkdir(temp, { recursive: true });
-      // Windows 10 and 11 come with tar.
-      const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-      await new Promise((ok, no) => execFile(tar, ['-xzf', file, '-C', temp], { windowsHide: true, timeout: 10 * 60_000 }, (e, _o, err) => (e ? no(new Error(`Couldn't unpack it: ${String(err || e.message).trim().slice(0, 160)}`)) : ok())));
+      await new Promise((ok, no) => execFile(TAR, ['-xzf', file, '-C', temp], { windowsHide: true, timeout: 10 * 60_000 }, (e, _o, err) => (e ? no(new Error(`Couldn't unpack it: ${String(err || e.message).trim().slice(0, 160)}`)) : ok())));
       // Keys typed into the older version move over.
       for (const old of await fs.readdir(home).catch(() => [])) if (old !== path.basename(temp) && existsSync(path.join(home, old, '.env'))) await fs.copyFile(path.join(home, old, '.env'), path.join(temp, '.env')).catch(() => {});
       await fs.rm(at(), { recursive: true, force: true }); await fs.rename(temp, at());
