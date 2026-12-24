@@ -335,6 +335,7 @@ fn for_sidecar(msg: &Value) -> Option<Value> {
         Some("lang") => renamed("voice_lang"),
         // The mic list, for the panel's picker.
         Some("mics") => renamed("voice_mics"),
+        Some("read") => renamed("voice_read"),
         _ => None,
     }
 }

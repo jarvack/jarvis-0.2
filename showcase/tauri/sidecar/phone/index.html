@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis</title>
+<meta name="theme-color" content="#020a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="main" class="page">
+  <header><span class="word" aria-label="Borman Industries">%word%</span><span class="ends"><button id="sound" class="mini" aria-pressed="true">Voice on</button><button id="day" class="mini">Today</button></span></header>
+  <main id="talk" aria-live="polite"><div id="hello"><p class="big">What do you need?</p><p>Tap and talk, or type below.</p></div></main>
+  <div id="ask" class="card" role="group" hidden></div>
+  <div class="mid"><button id="mic" aria-label="Talk to Jarvis"><canvas id="ring" width="440" height="440" aria-hidden="true"></canvas><span class="mark">%mark%</span></button><p id="status" role="status">Connecting</p></div>
+  <form id="type"><input id="text" type="text" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="Type to Jarvis" aria-label="Type to Jarvis"><button>Send</button></form>
+</div>
+<div id="today" class="page" hidden><header><h1>Today</h1><button id="back" class="mini">Done</button></header><div id="list"></div></div>
+<div id="pair" class="page center" hidden><span class="mark">%mark%</span><div id="add"><h1>Put me on your Home Screen</h1><ol><li>Tap the Share button in Safari.</li><li>Choose Add to Home Screen, then Add.</li><li>Open Jarvis from the new icon.</li></ol><button id="here" class="mini">Use it here in Safari instead</button></div>
+  <div id="codes" hidden><h1>Pair this phone</h1><p>On your PC, open Jarvis, then Settings, Phone, and press “Pair my phone”.</p><form id="pf"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="The six-digit code"><button>Pair</button></form><p id="why" role="status"></p></div></div>
+<script src="/app.js"></script>
+</body>
+</html>

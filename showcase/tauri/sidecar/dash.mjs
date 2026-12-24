@@ -110,7 +110,7 @@ export function createJarvisTools(d) {
     },
     {
       name: 'dashboard', description: "Open or close the full-screen dashboard, on a tab if given. element: a symbol or name to show in 3D on elements (or a compound there). world: live satellite globe, flown to place, with layers on.",
-      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'screens', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
+      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'phone', 'screens', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
       execute: async (a) => d.dashboard(a),
     },
   ];

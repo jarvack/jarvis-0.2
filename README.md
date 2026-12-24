@@ -24,6 +24,10 @@ After that he updates himself: dashboard, Settings, Updates.
 - "Show me flights over Tokyo" · resting your mouse on something: "explain this"
 - "Open the dashboard" · "show me the solar system" · "brief me" · "stop"
 
+## On your iPhone
+
+Settings, Phone. Talk to Jarvis from anywhere and hear him answer. It's a page your own PC serves, kept on the Home Screen like an app; there's nothing in the App Store. It needs [Tailscale](https://tailscale.com) (free for personal use) on both, signed in to the same account, and the PC has to be on and awake. Set it up from that page: it shows each step, a code to scan and a pairing code.
+
 ## Other screens
 
 Settings, Screens lets a Raspberry Pi, an old tablet or any browser on your home network show your schedule, to-dos, weather and lights. Switch it on, open the address it shows on the other screen and type the code. The PC has to be on. Screens can look, not change anything.

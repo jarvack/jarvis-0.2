@@ -2249,6 +2249,8 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         // Whether any screen has a camera notch: the notch capsule is only offered then.
         Some("notch_screen") => to_sidecar(app, &json!({ "type": "notch_screen", "on": HAS_NOTCH.load(Ordering::SeqCst) })),
         // The panel's mic picker: ask for the list, and pass on the pick (an id from it, or "" for automatic).
+        // A recording from the phone, for the voice helper to read.
+        Some("voice_read") => to_voice(app, &json!({ "cmd": "read", "id": msg.get("id"), "file": msg.get("file") })),
         Some("voice_mics") => to_voice(app, &json!({ "cmd": "mics" })),
         Some("voice_mic") => to_voice(app, &json!({ "cmd": "mic", "id": msg.get("id").and_then(Value::as_str).unwrap_or("") })),
         Some("voice_config") => {

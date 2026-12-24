@@ -1,6 +1,22 @@
 {
   "updates": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Jarvis on your iPhone",
+          "text": "Settings, Phone: talk to me from anywhere and hear me answer. This PC does the work."
+        },
+        {
+          "kind": "new",
+          "title": "Today on your phone",
+          "text": "Your to-dos, calendar and weather, one tap away in the phone app."
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-23",
       "items": [
@@ -1601,17 +1617,6 @@
           "kind": "new",
           "title": "Updates in the panel",
           "text": "When an update is ready, you'll see it at the top of the panel."
-        }
-      ]
-    },
-    {
-      "version": "0.1.30",
-      "date": "2026-11-09",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Windows catches up",
-          "text": "On Windows, Jarvis can now click and type for you, snap an area and circle things."
         }
       ]
     }

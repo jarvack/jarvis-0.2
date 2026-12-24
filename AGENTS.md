@@ -46,6 +46,10 @@ install, and a published release with `latest.json`, versioned 0.5.<run number>.
   gradebook is taken, never what they type. Everything there is read only and stays so.
 - `sidecar/kasa.mjs`: lights (home addresses only). `notices.mjs`: what he brings up himself, by rules, no AI. `pcstatus.mjs`.
   `voice-win/src/whois.rs`: whose voice it is; prefer letting a stranger through to turning the user away.
+- The phone: `sidecar/phone.mjs` (listens on 127.0.0.1 only, reached through Tailscale Serve; requests must carry Tailscale's login
+  header, so Funnel stays refused; keep both), `phone/` (the page), `dashboard/phone.js` (the setup). A phone request runs inside
+  `asker` (AsyncLocalStorage) in sidekick.mjs, which is how `ui()` knows to send its answer there. Its sound is read by the voice
+  helper's `read` command.
 - Other screens: `sidecar/hub.mjs` (home network only, paired by code, view only; keep it so), `hubdb.mjs` (its SQLite file: add a
   step to `STEPS`, never change an old one), `screen/index.html` (the page) and `dashboard/screens.js` (the settings).
 - `sidecar/protect.mjs`: Microsoft Defender, by fixed scripts; paths go in the environment. `address.mjs`: what he calls the

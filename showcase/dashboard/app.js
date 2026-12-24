@@ -6,6 +6,7 @@ import { worldView } from './world.js';
 import { newsView } from './news.js';
 import { editView } from './edit.js';
 import { screensView } from './screens.js';
+import { phoneView } from './phone.js';
 import { guardView } from './guard.js';
 import { watchView } from './watch.js';
 import { camera } from './camera.js';
@@ -37,8 +38,8 @@ const hueOf = (source) => (source === 'Jarvis' ? HUES[0] : HUES[1 + Math.max(0, 
 
 let state = null, tab = 'home', scenes = null, noGL = false;
 // Tabs as people see them, each with the views in it. A group with more than one shows them in a second row.
-const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'screens', 'costs']]];
-const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', screens: 'Screens' };
+const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'phone', 'screens', 'costs']]];
+const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', screens: 'Screens', phone: 'Phone' };
 const groupOf = (id) => GROUPS.find(([, , v]) => v.includes(id)), lastIn = {};
 const views = {}; // id → { root, update(state), enter(arg), leave() }
 const json = {}; const data = (name) => (json[name] ??= fetch(`data/${name}.json`).then((r) => r.json()));
@@ -327,7 +328,7 @@ views.settings = (() => {
 
 // ---------- school, world ----------
 const kit = { h, fill, press, sure, field, toggle, tell, toast, ago: since, getState: () => state };
-views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.screens = screensView(kit); views.protection = guardView(kit);
+views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.screens = screensView(kit); views.phone = phoneView(kit); views.protection = guardView(kit);
 const cam = camera({ tell, toast, light: $('cam') }); $('cam').onclick = () => { tell('set', { key: 'camera', value: false }); toast('Camera off.'); };
 
 // ---------- the frame ----------
@@ -341,7 +342,7 @@ $('w-min').onclick = () => invoke('dash_window', { what: 'min' }); $('w-close').
 const tabEls = Object.fromEntries(GROUPS.map(([id, t, v]) => [id, h('button', { role: 'tab', id: `t-${id}`, onclick: () => go(lastIn[id] ?? v[0]) }, t)])); $('tabs').append(...Object.values(tabEls));
 const subEls = Object.fromEntries(GROUPS.filter(([, , v]) => v.length > 1).flatMap(([, , v]) => v.map((id) => [id, h('button', { id: `s-${id}`, onclick: () => go(id) }, NAMES[id])])));
 // Quiet pages end with the full name; the busy ones have it in the top bar only.
-const SIGNED = new Set(['protection', 'screens', 'settings']);
+const SIGNED = new Set(['protection', 'phone', 'screens', 'settings']);
 function go(id, arg = null) {
   if (!views[id]) return; const old = views[tab]; if (tab !== id || !old.root.isConnected) { old.leave?.(); if (scenes) scenes.show(null); tab = id; const r = views[id].root; r.classList.remove('enter'); fill($('main'), r); void r.offsetWidth; r.classList.add('enter'); }
   if (SIGNED.has(id)) { sign.hidden = false; views[id].root.append(sign); } const [g, , v] = groupOf(id); lastIn[g] = id; for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === g)); b.tabIndex = k === g ? 0 : -1; } tabEls[g].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });

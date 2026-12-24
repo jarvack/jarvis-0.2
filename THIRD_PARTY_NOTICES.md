@@ -31,6 +31,7 @@ Jarvis is a modified version of [Roamies](https://github.com/KenKaiii/Roamies) b
 | [connect](https://github.com/senchalabs/connect) 3.7.0 | serves it on this PC | MIT |
 | [Open-Meteo](https://open-meteo.com) | weather and town lookup | CC BY 4.0 data |
 | [ImapFlow](https://imapflow.com) 2.12.2 | reads the inbox | MIT |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase | draws the code the iPhone scans | MIT |
 | [ical.js](https://github.com/kewisch/ical.js) 2.2.1 | reads calendar links | MPL-2.0 |
 
 ## Full dependency list

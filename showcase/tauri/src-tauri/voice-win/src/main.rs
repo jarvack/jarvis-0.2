@@ -74,6 +74,8 @@ struct Job {
     last: bool,
     /// A read of something said while listening for the wake phrase.
     wake: bool,
+    /// A recording from elsewhere (the phone): its words go straight back under this name, and no take is touched.
+    ask: Option<String>,
 }
 
 fn model_present(dir: &Path) -> bool {
@@ -121,6 +123,17 @@ fn spawn_engine(dir: PathBuf, tx: Sender<Ev>, who: Arc<Mutex<whois::WhoIs>>) -> 
             // Only the newest live read matters; a closing read always runs.
             let mut jobs = vec![first];
             jobs.extend(jrx.try_iter());
+            let (asked, mut jobs): (Vec<Job>, Vec<Job>) = jobs.into_iter().partition(|j| j.ask.is_some());
+            let answer = |asr: &mut ParakeetTDT, l: Vec<Job>| {
+                for j in l {
+                    let text = transcribe(asr, j.audio);
+                    emit(json!({ "type": "read", "id": j.ask, "text": text }));
+                }
+            };
+            if jobs.is_empty() {
+                answer(&mut asr, asked);
+                continue;
+            }
             let job = match jobs.iter().rposition(|j| j.last) {
                 Some(i) => jobs.swap_remove(i),
                 None => jobs.pop().expect("at least one job"),
@@ -135,6 +148,8 @@ fn spawn_engine(dir: PathBuf, tx: Sender<Ev>, who: Arc<Mutex<whois::WhoIs>>) -> 
             if tx.send(Ev::Text { take: job.take, text, last: job.last, wake: job.wake }).is_err() {
                 return;
             }
+            // The room's own talk first, then the phone's.
+            answer(&mut asr, asked);
         }
     });
     (jtx, handle)
@@ -612,7 +627,7 @@ impl Voice {
         }
         self.read_at = now;
         self.read_len = audio.len();
-        self.reading = engine.send(Job { take: self.take, audio, last: false, wake: false }).is_ok();
+        self.reading = engine.send(Job { take: self.take, audio, last: false, wake: false, ask: None }).is_ok();
     }
 
     fn finish(&mut self) {
@@ -637,7 +652,7 @@ impl Voice {
         self.stop_audio();
         let audio = std::mem::take(&mut *self.buf.lock().unwrap());
         match &self.engine {
-            Some(engine) if self.spoke && engine.send(Job { take: self.take, audio, last: true, wake: false }).is_ok() => self.final_until = Some(now + FINAL_TIMEOUT),
+            Some(engine) if self.spoke && engine.send(Job { take: self.take, audio, last: true, wake: false, ask: None }).is_ok() => self.final_until = Some(now + FINAL_TIMEOUT),
             _ => self.finalize(),
         }
     }
@@ -879,7 +894,7 @@ impl Voice {
         };
         self.barge_read_at = now;
         if let Some(engine) = &self.engine {
-            self.wake_reading = engine.send(Job { take: self.take, audio, last: false, wake: true }).is_ok();
+            self.wake_reading = engine.send(Job { take: self.take, audio, last: false, wake: true, ask: None }).is_ok();
         }
     }
 
@@ -996,7 +1011,7 @@ impl Voice {
                     buf[start.min(buf.len())..].to_vec()
                 };
                 if let Some(engine) = &self.engine {
-                    self.wake_reading = engine.send(Job { take: self.take, audio, last: false, wake: true }).is_ok();
+                    self.wake_reading = engine.send(Job { take: self.take, audio, last: false, wake: true, ask: None }).is_ok();
                 }
                 return;
             }
@@ -1105,6 +1120,19 @@ impl Voice {
                         *chosen = id;
                         drop(chosen);
                         self.stop_wake();
+                    }
+                }
+                // A recording made somewhere else, read here: {"cmd":"read","id":…,"file":…}.
+                Some("read") => {
+                    let id = msg.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                    let sound = msg.get("file").and_then(Value::as_str).ok_or_else(|| "no file".to_owned()).and_then(|f| audio::read_wav(Path::new(f)));
+                    let why = match (sound, &self.engine) {
+                        (Err(e), _) => Some(e),
+                        (_, None) => Some("model_missing".to_owned()),
+                        (Ok((audio, _)), Some(engine)) => engine.send(Job { take: 0, audio, last: false, wake: false, ask: Some(id.clone()) }).is_err().then(|| "stopped".to_owned()),
+                    };
+                    if let Some(why) = why {
+                        emit(json!({ "type": "read", "id": id, "error": why }));
                     }
                 }
                 Some("soon") => self.soon = msg.get("on").and_then(Value::as_bool) != Some(false),
@@ -1538,6 +1566,27 @@ mod tests {
         v.tick();
         assert!(jobs.try_recv().is_err(), "one read per thing said, and one at a time");
         job
+    }
+
+    /// Reading for the phone leaves whatever the mic is doing alone.
+    #[test]
+    fn a_recording_from_the_phone_is_read_on_its_own() {
+        let (mut v, jobs, _wav) = voice();
+        v.tick();
+        let file = std::env::temp_dir().join(format!("roamies-phone-{}.wav", std::process::id()));
+        let spec = hound::WavSpec { channels: 1, sample_rate: 16_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(&file, spec).unwrap();
+        (0..16_000).for_each(|i| w.write_sample((i % 200) as i16 * 50).unwrap());
+        w.finalize().unwrap();
+        let (phase, take) = (v.phase, v.take);
+        v.handle(Ev::Cmd(json!({ "cmd": "read", "id": "p1", "file": file.to_str() })));
+        let job = jobs.try_recv().expect("one read");
+        assert_eq!(job.ask.as_deref(), Some("p1"));
+        assert!((job.audio.len() as i64 - 16_000).abs() < 200, "{}", job.audio.len());
+        assert_eq!((v.phase, v.take), (phase, take));
+        v.handle(Ev::Cmd(json!({ "cmd": "read", "id": "p2", "file": "/nowhere.wav" })));
+        assert!(jobs.try_recv().is_err(), "a missing file is an error, not a read");
+        let _ = std::fs::remove_file(file);
     }
 
     #[test]

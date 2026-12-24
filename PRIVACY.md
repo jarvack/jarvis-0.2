@@ -35,6 +35,12 @@ them only when you ask it something about school.
 happens on your computer. A picture leaves it only when you ask Jarvis to look at something: that one goes to your AI
 provider with the question. No pictures are kept.
 
+**Your phone**, only if you switch it on under Settings, Phone. What you say on it goes to this PC through your own Tailscale
+network, encrypted between the two devices, and is turned into text here; the recording is deleted as soon as it's read. Answers
+come back the same way. Tailscale runs the network, so it knows which of your devices are connected, but not what is said. The
+server listens on this PC only, refuses anyone Tailscale doesn't name, and answers only phones paired with a code. The phone keeps
+the page itself, its pairing and whether his voice is on, and nothing that was said.
+
 **Other screens**, only if you switch them on, get what you pick (schedule, to-dos, weather, lights; grades and the email count
 are off to begin with) straight from your computer. It answers only devices on your home network that were paired with a code
 shown on your computer, and you can remove one any time. The connection isn't encrypted, so use it on a network you trust.
