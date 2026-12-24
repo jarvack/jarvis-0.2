@@ -77,7 +77,7 @@ const full = [
   'schedule_job', 'update_job', 'list_jobs', 'use_skill', 'install_skill', 'save_skill', 'forget_skill',
   ...(hands ? ['start_focus', 'stop_focus'] : []), 'about_roamies', 'send_agent', 'tell_agent', 'stop_agent', 'answer_agent', 'agent_report',
   'add_connection', 'remove_connection', 'connection_tools', 'use_connection', ...(linux ? ['desktop_snapshot'] : []),
-  'manage_window', 'save_routine', 'routines', 'manage_list', 'calendar', 'inbox', 'school', 'music', 'lights', 'news', 'edit', 'texts', 'protect', 'weather', 'dashboard',
+  'manage_window', 'save_routine', 'routines', 'manage_list', 'calendar', 'inbox', 'school', 'music', 'lights', 'news', 'edit', 'protect', 'weather', 'dashboard',
 ];
 const lite = ['web_search', 'open', 'remember_commitment', 'update_commitment', 'forget_fact', 'show_list', 'snooze_reminder', 'list_commitments', 'about_roamies'];
 // Optional: point PYTHON at an interpreter with tiktoken installed.

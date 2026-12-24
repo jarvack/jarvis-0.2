@@ -5,7 +5,7 @@ import { schoolView } from './school.js';
 import { worldView } from './world.js';
 import { newsView } from './news.js';
 import { editView } from './edit.js';
-import { textsView } from './texts.js';
+import { screensView } from './screens.js';
 import { guardView } from './guard.js';
 import { watchView } from './watch.js';
 import { camera } from './camera.js';
@@ -37,8 +37,8 @@ const hueOf = (source) => (source === 'Jarvis' ? HUES[0] : HUES[1 + Math.max(0, 
 
 let state = null, tab = 'home', scenes = null, noGL = false;
 // Tabs as people see them, each with the views in it. A group with more than one shows them in a second row.
-const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['texts', 'Texts', ['texts']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['settings', 'Settings', ['settings', 'protection', 'costs']]];
-const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', protection: 'Protection' };
+const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'screens', 'costs']]];
+const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', screens: 'Screens' };
 const groupOf = (id) => GROUPS.find(([, , v]) => v.includes(id)), lastIn = {};
 const views = {}; // id → { root, update(state), enter(arg), leave() }
 const json = {}; const data = (name) => (json[name] ??= fetch(`data/${name}.json`).then((r) => r.json()));
@@ -49,7 +49,7 @@ async function threeD(el) {
 }
 const stageShow = (s, v, el) => { try { s.show(v); return true; } catch { noGL = true; el.append(h('p.empty', { style: { padding: '30px' } }, '3D isn’t available on this computer.')); return false; } };
 let toastTimer = 0;
-function toast(text, bad = false) { const t = $('toast'); t.textContent = text; t.classList.toggle('bad', bad); t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, bad ? 7000 : 3200); }
+function toast(text, bad = false) { const t = $('toast'), m = h('i', { 'aria-hidden': 'true' }); m.innerHTML = markSVG(); fill(t, m, h('span', text)); t.classList.toggle('bad', bad); t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, bad ? 7000 : 3200); }
 
 // ---------- what Jarvis is doing ----------
 const now = { mic: false, thinking: false, live: false, you: '', him: '', level: 0, queue: [], playAt: 0, streaming: false };
@@ -289,7 +289,7 @@ views.settings = (() => {
     panel('Your mic', h('div.opt.wide', h('div.meter', { role: 'img', 'aria-label': 'Live microphone level' }, h('i'), h('b')), h('small', 'Talk from across the room. The bar should pass the white mark when you speak and stay under it when you don’t.')), slide('gain', 'Boost', 0.5, 8, 0.25, (n) => `${Math.round(n * 100)}%`), slide('sensitivity', 'Sensitivity', 0, 100, 5, (n) => (n < 35 ? `${n}, ignores quiet sounds` : n > 65 ? `${n}, hears quiet voices` : `${n}, normal`)), slide('pauseEnds', 'Wait after I speak', 0.3, 30, 0.1, (n) => `${n.toFixed(1)} s`)),
     panel('Your voice', learnBox, flip('voiceId', 'Only listen to me', 'Ignores people and TVs that clearly aren’t you. Holding the talk keys always works.'), slide('voiceLoose', 'How sure he needs to be', 0, 100, 5, (n) => (n < 35 ? 'Strict' : n < 70 ? 'Relaxed' : 'Very relaxed'), 'Relaxed lets your morning voice, a cold or a whisper through. It’s a filter, not a lock: a close match can still get in.')),
     panel('Speaking up', choice('speakUp', 'How much he brings up himself', [['off', 'Nothing'], ['little', 'Only what can’t wait'], ['normal', 'The useful things'], ['lots', 'Everything']], 'Practice in 40 minutes, work due tonight, a test tomorrow, an urgent email. Uses no credits.'), slide('upFrom', 'From', 0, 23, 1, hourWord), slide('upTo', 'Until', 1, 24, 1, hourWord), flip('duck', 'Quieter music while we talk', 'Turns music down while you or he speaks, then back up.')),
-    panel('Conversation', slide('bargeWords', 'What it takes to interrupt him', -1, 12, 1, barge, 'He listens for real words, not noise, and ignores his own voice.'), flip('liveVoice', 'Keep the conversation going', 'After you wake him, just keep talking. “Goodbye” ends it.'), flip('wakeWord', 'Listen for his name', 'The mic stays on. What it hears is checked on this PC, not sent anywhere.'), flip('morningBrief', 'Morning briefing', 'With the first thing you say each day: weather, schedule, email and what’s due.')),
+    panel('Conversation', flip('soonEnds', 'Answer when I sound finished', 'He starts after a short breath instead of the whole wait. “Turn on the…” still gets time.'), flip('quickThink', 'Answer without thinking first', 'Quicker. Off: slower, and better at hard questions.'), slide('bargeWords', 'What it takes to interrupt him', -1, 12, 1, barge, 'He listens for real words, not noise, and ignores his own voice.'), flip('liveVoice', 'Keep the conversation going', 'After you wake him, just keep talking. “Goodbye” ends it.'), flip('wakeWord', 'Listen for his name', 'The mic stays on. What it hears is checked on this PC, not sent anywhere.'), flip('morningBrief', 'Morning briefing', 'With the first thing you say each day: weather, schedule, email and what’s due.')),
     panel('Messages', slide('replyTime', 'How long they stay', 0.5, 6, 0.25, (n) => (n < 1 ? 'Brief' : n <= 1.5 ? 'Short' : n <= 2.5 ? 'Normal' : n <= 4 ? 'Long' : 'Very long'), 'The bubble beside your mouse. Longer replies always stay longer. While this window is in front, replies only show here.')),
     panel('This display', flip('dashEffects', 'Glow, glass and depth', 'Turn off on a slow PC or while gaming. The 3D tabs still work, more simply.'), flip('dashFull', 'Open full screen', 'F11 switches any time.'), flip('dashStart', 'Open when Jarvis starts', 'Straight to Home.'), flip('worldSmooth', 'Smoother God’s Eye View', 'Lighter graphics and fewer layers to start with. Off looks sharper and works the graphics card harder.'), flip('pcLine', 'This PC on Home', 'How busy it is, memory and free space, in one small line.')),
     panel('Your town', townNow, h('form.row', { style: { 'margin-top': '10px' }, onsubmit: (e) => { e.preventDefault(); if (town.value.trim()) tell('place_set', { text: town.value }); town.value = ''; } }, h('div.grow', town), h('button.btn', { type: 'submit' }, 'Save')), h('p.hint', { style: { 'margin-top': '10px' } }, 'For the weather, the map and the globe. Kept on this PC.'), h('h3', { style: { 'margin-top': '14px' } }, 'Other towns'), near, h('form.row', { style: { 'margin-top': '8px' }, onsubmit: (e) => { e.preventDefault(); if (town2.value.trim()) tell('place_add', { text: town2.value }); town2.value = ''; } }, h('div.grow', town2), h('button.btn', { type: 'submit' }, 'Add'))),
@@ -327,12 +327,12 @@ views.settings = (() => {
 
 // ---------- school, world ----------
 const kit = { h, fill, press, sure, field, toggle, tell, toast, ago: since, getState: () => state };
-views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.texts = textsView(kit); views.protection = guardView(kit);
+views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.screens = screensView(kit); views.protection = guardView(kit);
 const cam = camera({ tell, toast, light: $('cam') }); $('cam').onclick = () => { tell('set', { key: 'camera', value: false }); toast('Camera off.'); };
 
 // ---------- the frame ----------
 // Our own shapes, not anything from outside.
-$('brand').innerHTML = wordSVG(); $('maker').innerHTML = markSVG(); $('crest').innerHTML = markSVG();
+$('brand').innerHTML = wordSVG(); $('maker').innerHTML = markSVG(); $('crest').innerHTML = markSVG(); const sign = $('sign'); sign.innerHTML = wordSVG();
 $('mode').onclick = () => tell('mode', { mode: null });
 const X = { min: 'M2 7h10', full: 'M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9', close: 'M2.5 2.5l9 9M11.5 2.5l-9 9' };
 for (const [k, d] of Object.entries(X)) { $(`w-${k}`).innerHTML = `<svg viewBox="0 0 14 14"><path d="${d}"/></svg>`; }
@@ -340,9 +340,11 @@ let full = true; const setFull = (on) => { full = on; invoke('dash_window', { wh
 $('w-min').onclick = () => invoke('dash_window', { what: 'min' }); $('w-close').onclick = () => invoke('dash_window', { what: 'close' }); $('w-full').onclick = () => setFull(!full);
 const tabEls = Object.fromEntries(GROUPS.map(([id, t, v]) => [id, h('button', { role: 'tab', id: `t-${id}`, onclick: () => go(lastIn[id] ?? v[0]) }, t)])); $('tabs').append(...Object.values(tabEls));
 const subEls = Object.fromEntries(GROUPS.filter(([, , v]) => v.length > 1).flatMap(([, , v]) => v.map((id) => [id, h('button', { id: `s-${id}`, onclick: () => go(id) }, NAMES[id])])));
+// Quiet pages end with the full name; the busy ones have it in the top bar only.
+const SIGNED = new Set(['protection', 'screens', 'settings']);
 function go(id, arg = null) {
   if (!views[id]) return; const old = views[tab]; if (tab !== id || !old.root.isConnected) { old.leave?.(); if (scenes) scenes.show(null); tab = id; const r = views[id].root; r.classList.remove('enter'); fill($('main'), r); void r.offsetWidth; r.classList.add('enter'); }
-  const [g, , v] = groupOf(id); lastIn[g] = id; for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === g)); b.tabIndex = k === g ? 0 : -1; } tabEls[g].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  if (SIGNED.has(id)) { sign.hidden = false; views[id].root.append(sign); } const [g, , v] = groupOf(id); lastIn[g] = id; for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === g)); b.tabIndex = k === g ? 0 : -1; } tabEls[g].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
   const subs = $('subs'); subs.hidden = v.length < 2; fill(subs, v.length > 1 ? v.map((x) => { subEls[x].setAttribute('aria-pressed', String(x === id)); return subEls[x]; }) : null); document.body.dataset.tab = id; document.body.classList.toggle('locked', state?.mode === 'edit' && id === 'edit'); $('ask-text').placeholder = id === 'edit' ? 'Tell Jarvis what to change' : 'Ask Jarvis, or say “Hey Jarvis”';
   if (state) views[id].update?.(state); views[id].enter?.(arg);
 }
@@ -380,7 +382,7 @@ window.__dash = (m) => {
     const m2 = state.modes.find((x) => x.id === state.mode); $('mode').hidden = !m2; if (m2) $('mode').textContent = `${m2.name} mode`; $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
     cam.update(!!state.settings.camera, state.settings.cameraGreet !== false || !!state.arriveRoutine);
     views[tab].update?.(state);
-  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (m.kind === 'texts' || m.kind === 'texts_sum') views.texts.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
+  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
 };
 const boot = h('div.boot'); boot.innerHTML = wordSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
 // While this window is in front it shows what's said itself, so the bubble by the pointer stays away.

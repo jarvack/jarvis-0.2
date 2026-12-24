@@ -251,7 +251,7 @@ function lastOutside(line, sub, from, inside) {
 // else at a word once EARLY_WORDS are in with no sentence ended. Returns { end, from } (the chunk is line.slice(0, end)
 // and the text goes on from `from`), or null to take the normal sentence rules. Never inside a link or address.
 const EARLY_MIN = 30, EARLY_WORDS = 60;
-function earlyCut(line, nl, all, inside) {
+function earlyCut(line, nl, all, inside, clause) {
   let best = null;
   const take = (end, from) => { if (end >= EARLY_MIN && !inside(end) && (!best || end < best.end)) best = { end, from }; };
   for (const m of line.matchAll(/[,;:](?=\s)/g)) take(m.index + 1, m.index + 1);
@@ -265,6 +265,7 @@ function earlyCut(line, nl, all, inside) {
     break;
   }
   if (best) return best;
+  if (clause) return null; // a voice that reads a stub badly waits for the comma
   if (line.length < EARLY_WORDS) return null;
   const sp = lastOutside(line, ' ', EARLY_WORDS, inside);
   return sp > 0 ? { end: sp, from: sp } : null;
@@ -282,7 +283,7 @@ export class SpeechText {
     this.fence = false;
     this.skip = false; // inside a screen-only line
     this.tone = null; // a cue for the next sentence, from the body's emote, when it has none of its own
-    this.early = !!early;
+    this.early = early;
     this.cap = Math.max(0, Number(cap) || 0);
     this.chunks = 0; // chunks emitted so far
     this.spoken = 0; // characters emitted so far
@@ -332,7 +333,7 @@ export class SpeechText {
       // Prose: a full line, or a sentence that has ended (never inside a link or an address).
       const line = nl < 0 ? this.buf : this.buf.slice(0, nl);
       const inside = unbroken(line, nl < 0 && !all);
-      const first = this.early && !this.chunks ? earlyCut(line, nl, all, inside) : null;
+      const first = this.early && !this.chunks ? earlyCut(line, nl, all, inside, this.early === 'clause') : null;
       let cut = -1, from = -1;
       if (first) { cut = first.end; from = first.from; }
       else {

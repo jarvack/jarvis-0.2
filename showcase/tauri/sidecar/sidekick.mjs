@@ -21,7 +21,7 @@ import { execFile, execFileSync, fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -37,7 +37,7 @@ import { saveCardImage } from './cardimage.mjs';
 import { cleanWakes, cleanWake, wakeName, wakeNames, wakeSay } from './wakename.mjs';
 import { callsLine, calls, cleanCalls, createAddress } from './address.mjs';
 import { createProtection } from './protect.mjs';
-import { PHONE_LINK, SUMMARY as TEXT_SUMMARY, arrivalLine, createTexts, isCode, readInbox, sendAnswer, sendText, showNumber, spoken, textCommand } from './texts.mjs';
+import { SHOWS, cleanShows, createHub } from './hub.mjs';
 import { cleanPause, pauseSeconds } from './pause.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './sync.mjs';
 import { EMOTES, EchoFilter, ReplyStream, ThinkFilter } from './reply.mjs';
@@ -180,7 +180,7 @@ const DEFAULTS = {
   liveVoice: true, morningBrief: true, place: null, mail: null, mailSort: true, dailyCap: 0,
   replyTime: 2, gradeAlerts: true, roundUp: false, music: [], modeRoutines: {},
   mails: null, places: [], lights: [], watch: null, // inboxes; towns besides their own; lights found; where they watch films
-  texts: false, textsTell: 'full', wakeBare: false, speakUp: 'normal', upFrom: 7, upTo: 23, duck: true, voiceId: false, voiceLoose: 55, camera: false, cameraGreet: true, newsCompare: true, arriveRoutine: '', worldSmooth: true, pcLine: true,
+  screens: false, screenShows: null, soonEnds: true, quickThink: true, wakeBare: false, speakUp: 'normal', upFrom: 7, upTo: 23, duck: true, voiceId: false, voiceLoose: 55, camera: false, cameraGreet: true, newsCompare: true, arriveRoutine: '', worldSmooth: true, pcLine: true,
   // replies on screen: this many times what it takes to read them
   keepReplies: false, // replies, and the card, stay on screen until clicked away or Esc (#213)
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
@@ -1080,7 +1080,8 @@ function thinkingFor(slot, provider, model) {
   const setting = config.efforts?.[slot] ?? '', supported = levelsOf(provider, model);
   // No list of levels (a local model): as before, the app's default unless they turned it off.
   if (!supported.length) return setting === 'off' ? undefined : (setting || CHAT_THINKING) ?? undefined;
-  return resolveEffort(setting, supported, CHAT_THINKING) ?? undefined;
+  // "Answer faster": the everyday model starts talking at once unless its effort was set by hand. Heavy jobs still think.
+  return resolveEffort(setting, supported, slot === 'default' && config.quickThink !== false ? null : CHAT_THINKING) ?? undefined;
 }
 function makeAgent(cc) {
   const m = getModel(config.model);
@@ -1524,6 +1525,15 @@ async function readyAgent() {
 }
 // About to be asked (talk keys down, the ask bubble open): Claude Code starts now instead of after the words
 // arrive. Queued like a request, so it never swaps the agent under one that's running.
+// The line to the AI is opened while they're still talking: finding and greeting its server takes a few hundred ms, and
+// Node keeps the line for the request that follows.
+// An idle line closes after four seconds, so a long question gets it opened again.
+let greeted = 0, greeting = null;
+function greet(again = 0) {
+  clearTimeout(greeting); if (again > 0) { greeting = setTimeout(() => greet(again - 1), 3200); greeting.unref?.(); }
+  if (config.provider !== 'anthropic' || Date.now() - greeted < 3000) return;
+  greeted = Date.now(); fetch('https://api.anthropic.com/', { method: 'HEAD', signal: AbortSignal.timeout(4000) }).then((r) => r.body?.cancel()).catch(() => {});
+}
 let warming;
 function warmUp() {
   if (warming === running) return; // A request between warm-ups still needs its own successor.
@@ -2452,7 +2462,6 @@ const windowDo = (action, app) => hands('window', action, !app || app === 'front
 /** A command the app carries out itself. → true when it did; false: it's one for the AI. */
 async function quick(text, byVoice = false) {
   if (onboarding || intro) return false;
-  if (await quickText(text, byVoice)) return true;
   if (inEdit() && await quickEdit(text, byVoice)) return true;
   const r = routines.matchRoutine(text);
   if (r) { interruptQuietly('routine'); speech.stop(); activity.asked(text); await runRoutine(r, byVoice); return true; }
@@ -2625,74 +2634,26 @@ async function quickProtect(what) {
   noteQuick(line.replace(', sir', '')); quickSay(line, bad ? 'concerned' : 'neutral'); listenOn(line);
 }
 
-// ---------- texts and calls, through Phone Link (texts.mjs) ----------
-const TEXTS = path.join(DATA_DIR, 'texts.json'), INBOX = path.join(process.env.LOCALAPPDATA || HOME, 'Microsoft', 'Windows', 'Notifications', 'wpndatabase.db');
-const textWait = []; let textsQueued = false;
-const texts = createTexts({ saved: readJson(TEXTS) ?? {}, keep: (t) => writeJson(TEXTS, t), inbox: () => readInbox(INBOX), tell: sendTexts, arrived: (l) => { logLine('texts', { new: l.length }); textWait.push(...l); tellTexts(); }, ringing: (who) => { if (!holdsNews(mode) && config.textsTell !== 'off') quickSay(`${who} is calling, sir.`, 'remind'); dash({ kind: 'note', text: `${who} is calling. Answer in Phone Link or on your phone.` }); } });
-function sendTexts() { if (!dashOpen || textsQueued) return; textsQueued = true; setTimeout(() => { textsQueued = false; dash({ kind: 'texts', texts: { ...texts.state(), on: config.texts === true } }); }, 60); }
-setInterval(() => { if (WIN && config.texts) texts.look().then(tellTexts); }, 3000).unref?.();
-/** Reads out what came in, once he isn't in the middle of something. Older than ten minutes: the tab has it. */
-function tellTexts() {
-  if (!textWait.length || draftText) return; if (config.textsTell === 'off') { textWait.length = 0; return; }
-  if (holdsNews(mode) || !awake(Date.now(), config.upFrom, config.upTo) || !nudgeNow({ busy, queued, saidPending, voice: voiceBusy, onboarding, loggingIn }) || live.on || learning) { while (textWait.length && Date.now() - textWait[0].at > 10 * 60_000) textWait.shift(); return; }
-  const l = textWait.splice(0); noteQuick(`told them about a text from ${[...new Set(l.map((m) => m.who))].join(', ').slice(0, 120)} (the texts tool reads it)`); quickSay(arrivalLine(l, config.textsTell), 'remind');
+// ---------- other screens: a Raspberry Pi, a tablet (hub.mjs) ----------
+/** What screens may show, small and ready to draw. The hub leaves out what isn't picked. */
+function shareable() {
+  const t = Date.now(), days = weather?.days?.[0], due = listItems(t);
+  return {
+    now: { mode: MODES[mode]?.name ?? null },
+    calendar: calendar.range(t, t + 7 * 864e5).slice(0, 20).map((e) => ({ title: e.title, start: e.start, end: e.end ?? null, allDay: !!e.allDay })),
+    lists: [...due.today, ...due.later].filter((i) => !i.done).slice(0, 12).map((i) => ({ text: i.text, when: i.due ? shortWhen(i.due, t) : '', overdue: !!i.overdue })),
+    weather: weather?.now ? { temp: weather.now.temp, sky: weather.now.sky, high: days?.high ?? null, low: days?.low ?? null } : null,
+    lights: lights.state().list.filter((l) => l.on).map((l) => l.name),
+    school: school.state().courses.map((c) => ({ name: c.name, grade: c.pct == null ? '' : `${c.letter ?? ''} ${c.pct}%`.trim() })),
+    mail: mail.items().filter((x) => x.unread).length,
+  };
 }
-/** One text waiting for its yes. Asked every time, "Skip Allow prompts" or not: it goes out in their name. */
-let draftText = null;
-async function draftTo(who, body, byVoice = false) {
-  if (!WIN || !HANDS_OK) throw new Error('Texting works on Windows only.');
-  if (!config.texts) { openDash('texts'); throw new Error('Texts aren’t switched on yet. The Texts tab shows how, it takes two minutes.'); }
-  const to = who ? texts.find(who) : (() => { const l = texts.last(); return l ? texts.find(l.who) ?? { name: l.who, number: null } : null; })();
-  if (!to) throw new Error(who ? `I don’t have a number for ${who}. Add your contacts on the Texts tab, or tell me the number.` : 'There’s nobody to reply to yet.');
-  dropDraft(); const text = String(body).trim().slice(0, 1000); if (!text) throw new Error('What should it say?');
-  const stop = new AbortController(), d = draftText = { to, text, stop, byVoice, at: Date.now() };
-  texts.draft({ name: to.name, number: to.number ? showNumber(to.number) : null, text });
-  ask({ placeholder: `Text ${to.name}: “${text.slice(0, 220)}”`, choices: ['Send', "Don't send"] }, stop.signal).then((a) => { if (draftText === d && a != null) answerDraft(a === 'Send'); });
-  setTimeout(() => { if (draftText === d) { dropDraft(); dash({ kind: 'note', text: 'That text wasn’t sent: no answer for five minutes.' }); } }, 5 * 60_000).unref?.();
-  return d;
-}
-function dropDraft() { const d = draftText; draftText = null; texts.draft(null); d?.stop.abort(); return d; }
-const reading = (d) => `To ${d.to.name}: ${spoken(d.text).replace(/([\p{L}\p{N}])$/u, '$1.')} Shall I send it?`;
-/** Opens the mic for their yes once the question has been said. */
-async function hearAnswer(d) { await pause(500); for (let i = 0; i < 100 && draftText === d && (Date.now() < voiceUntil + 250 || voiceBusy); i++) await pause(200); if (draftText === d && config.voice && voiceReady()) send({ type: 'listen', wait: 8 }); }
-let sending = false;
-async function answerDraft(yes) {
-  const d = dropDraft(); if (!d) return; if (!yes) { quickSay('Not sent.', 'neutral'); return; }
-  if (sending) return; sending = true; dash({ kind: 'note', text: `Sending to ${d.to.name}… keep your hands off the mouse for a moment.` });
-  try { await sendText({ hands, open: winOpen, pause, to: d.to, body: d.text }); texts.sent(d.to, d.text); texts.read(d.to.name); logLine('text_sent', { ok: true }); noteQuick(`sent the text to ${d.to.name}`); quickSay(`Sent to ${d.to.name}.`); }
-  catch (e) { logLine('text_sent', { ok: false, where: e?.where ?? 'other' }); const line = String(e?.message ?? e).slice(0, 260); dash({ kind: 'note', bad: true, text: line }); quickSay(line, 'concerned'); } finally { sending = false; }
-}
-/** Opens the dialler with the number in it. The call itself is theirs to start. */
-async function dial(who) {
-  if (who === '911') throw new Error('For an emergency, dial 911 on your phone itself. That’s the way that always works.');
-  if (!WIN) throw new Error('Calls work on Windows only.'); const to = texts.find(who); if (!to?.number) throw new Error(`I don’t have a number for ${to?.name ?? who}. Add your contacts on the Texts tab.`);
-  openUrl(`tel:${to.number}`); logLine('call', {}); return `${to.name}, ${showNumber(to.number)}. It’s in Phone Link: press call there.`;
-}
-async function sumTexts(who = null) {
-  if (!config.model) throw new Error('Sign in to Claude first, on the Model page.'); if (overCap(usage.today().cost, config.dailyCap)) throw new Error('Today’s spending limit is reached.');
-  const to = who ? texts.find(who)?.name ?? null : null; if (who && !to) throw new Error(`I have no texts from ${who}.`);
-  const l = texts.unread().filter((m) => !to || m.who === to), n = Math.min(60, Math.max(l.length, to ? 25 : 12));
-  const words = texts.text(to, n); if (/^No texts/.test(words)) return words;
-  const out = (await oneShot({ ...(await sideRoute()), system: TEXT_SUMMARY, text: words })).text.trim(); texts.read(to); return out;
-}
-/** Texts and calls without the AI, and the yes or no a waiting text needs. */
-async function quickText(text, byVoice) {
-  if (draftText) {
-    const a = sendAnswer(text);
-    if (a) { interruptQuietly('text'); speech.stop(); activity.asked(text); if (a.body) { const d = await draftTo(draftText.to.name, a.body, byVoice); quickSay(reading(d), 'neutral'); if (byVoice) hearAnswer(d); } else await answerDraft(a === 'yes'); return true; }
-  }
-  const q = WIN ? textCommand(text, texts.known()) : null; if (!q || (!config.texts && q.do === 'texts')) return false;
-  interruptQuietly('text'); speech.stop(); activity.asked(text); let line, bad = false, d = null;
-  try {
-    if (q.do === 'call') line = await dial(q.to);
-    else if (q.do === 'text') { if (!q.body) { const typed = await ask({ prompt: `What should I text ${q.to}?`, placeholder: 'Your message' }); if (!typed) return true; q.body = typed; } d = await draftTo(q.to, q.body, byVoice); line = reading(d); }
-    else if (q.what === 'open') { openDash('texts'); return true; }
-    else if (q.what === 'sum') line = await sumTexts(q.who);
-    else { const l = texts.unread(); line = l.length ? arrivalLine(l, 'full') : 'No new texts, sir.'; texts.read(); }
-  } catch (e) { bad = true; line = String(e?.message ?? e).slice(0, 260); }
-  logLine('quick', { text: !bad }); noteQuick(q.do === 'call' ? 'opened the dialler' : q.do === 'text' ? (bad ? 'couldn’t draft that text' : 'read a text back to them, waiting for their yes') : 'went through their texts'); quickSay(line, bad ? 'concerned' : 'neutral');
-  if (d && byVoice) hearAnswer(d); else listenOn(line); return true;
-}
+const hub = createHub({ file: path.join(DATA_DIR, 'screens.db'), gather: shareable, shows: () => cleanShows(config.screenShows), tell: () => dashState(), log: (k, d) => logLine(k, d) });
+if (config.screens) hub.start();
+const screensNow = () => { const on = cleanShows(config.screenShows); return { ...hub.state(), shows: Object.entries(SHOWS).map(([k, [name]]) => [k, name, on[k]]) }; };
+
+// The Texts tab of 0.6 is gone, and what it kept goes with it: messages and people's numbers.
+if (existsSync(path.join(DATA_DIR, 'texts.json'))) for (const f of ['texts.json', 'texts.json.bak']) try { unlinkSync(path.join(DATA_DIR, f)); } catch { /* not there */ }
 
 // ---------- speaking up by himself (notices.mjs) ----------
 const TOLD = path.join(DATA_DIR, 'told.json');
@@ -2847,12 +2808,6 @@ function jarvisTools() {
       if (action === 'read') { await newsWait(); return news.text(topic ?? null); }
       if (!topic) throw new Error('Which topic?'); const t = await news.follow(topic, action === 'follow'); return `${action === 'follow' ? 'Following' : 'No longer following'} ${t} on the News tab.`;
     },
-    texts: async ({ action, to, body }) => {
-      if (action === 'read') return texts.text(to ? texts.find(to)?.name ?? to : null);
-      if (!turnWords) throw new Error('Only when they ask for it themselves.');
-      if (action === 'call') return dial(String(to ?? ''));
-      const d = await draftTo(to || null, body ?? ''); return `It’s in front of them to approve: to ${d.to.name}, “${d.text.slice(0, 200)}”. Ask whether to send it. It goes when they say yes, which the app handles; you can’t send it yourself.`;
-    },
     protect: async ({ action }) => {
       if (!WIN) throw new Error('Windows only.'); if (action === 'status') { await guard.check(); return guard.text(); }
       if (!turnWords) throw new Error('Only when they ask for it themselves.'); if (!guard.state().status) await guard.check();
@@ -2900,7 +2855,7 @@ function dashState() {
       user: userName, version: VERSION, model: getModel(config.model)?.name ?? null, signedIn: !!config.model, voiceReady: VOICE_OK && !!config.voice && voiceReady(), spoken: VOICE_ON(), windows: WIN,
       today: L.today.map(row), later: L.later.map(row), lists: named.allLists(), routines: routines.listRoutines().map((r) => ({ ...r, text: r.steps.map(routines.stepText) })),
       events: calendar.view(), feeds: calendar.feeds(), mail: { on: config.mails.length > 0, boxes: mail.boxes(), cleared: mail.hidden(), ...mail.state(), items: mail.items().slice(0, 120).map(({ address, ...m }) => ({ ...m, snippet: m.snippet.slice(0, 220) })) },
-      places: config.places.map((p) => ({ ...p, weather: elsewhere.get(placeKey(p)) ?? null })), lights: { ...lights.state(), account: kasaOn }, voiceId: { ...voiceId, on: !!config.voiceId }, pc: pcNow, arriveRoutine: config.arriveRoutine, watch: config.watch, guard: guard.state(), callMe: calls(config), wakeNames: wakeNames(config),
+      places: config.places.map((p) => ({ ...p, weather: elsewhere.get(placeKey(p)) ?? null })), lights: { ...lights.state(), account: kasaOn }, voiceId: { ...voiceId, on: !!config.voiceId }, pc: pcNow, arriveRoutine: config.arriveRoutine, watch: config.watch, guard: guard.state(), screens: screensNow(), callMe: calls(config), wakeNames: wakeNames(config),
       place: config.place, weather, weatherError, school: school.state(), world: world.state(), music: config.music ?? [], mode, modes: Object.entries(MODES).map(([id, m]) => ({ id, name: m.name, about: m.about, routine: config.modeRoutines?.[id] ?? '' })), focus: focusBlock ? { until: focusBlock.until } : null,
       cost: { today: t.cost, week: usage.total(7).cost, month: usage.total(30).cost, days: usage.history(14).map((d) => ({ day: d.day, cost: d.cost, requests: d.requests })), models: usage.models(), unpriced: usage.unpriced(), requests: t.requests },
       settings: Object.fromEntries(Object.keys(SETTINGS).map((k) => [k, k === 'pauseEnds' ? pauseSeconds(config.pauseEnds) : config[k] ?? DEFAULTS[k]])),
@@ -2916,9 +2871,9 @@ function setSetting(key, value) {
   const v = SETTINGS[key](value);
   if (v == null) return;
   config[key] = v; saveConfig();
-  if (['gain', 'sensitivity', 'pauseEnds', 'wakeWord', 'wakeNames', 'wakeBare'].includes(key)) voiceConfig();
+  if (['gain', 'sensitivity', 'pauseEnds', 'soonEnds', 'wakeWord', 'wakeNames', 'wakeBare'].includes(key)) voiceConfig();
   if (key === 'liveVoice' && !v) endLive('off');
-  if (['liveVoice', 'wakeWord', 'wakeNames', 'wakeBare', 'callMe'].includes(key)) agentStale = true;
+  if (['liveVoice', 'wakeWord', 'wakeNames', 'wakeBare', 'callMe', 'quickThink'].includes(key)) agentStale = true;
   if (['voiceId', 'voiceLoose'].includes(key)) voiceIdConfig();
   if (key === 'duck' && !v) unduck();
   if (key === 'replyTime') ui({ kind: 'reply_time', v: config.replyTime });
@@ -2989,17 +2944,10 @@ async function onDash(m) {
       else if (m.key === 'callMe') { const n = calls(config), l = cleanCalls([...n, m.text]); if (l.length === n.length) throw new Error(n.length >= 8 ? 'That’s eight already. Remove one first.' : 'That one’s there already, or isn’t a name I can say.'); setSetting('callMe', l); }
       break;
     }
-    case 'texts': sendTexts(); if (WIN && config.texts) texts.look(); return;
-    case 'texts_on': config.texts = m.on === true; saveConfig(); if (config.texts) await texts.look(); sendTexts(); return;
-    case 'texts_read': texts.read(str(m.who, 80) || null); return;
-    case 'texts_contacts': { const n = texts.import(String(m.vcf ?? '')); dash({ kind: 'note', text: `${n} ${n === 1 ? 'person' : 'people'} added. They stay on this PC.` }); return; }
-    case 'texts_forget': texts.forgetPeople(); return;
-    case 'texts_clear': texts.clear(); return;
-    case 'text_draft': await draftTo(str(m.to, 80), str(m.text, 1000)); return;
-    case 'text_answer': await answerDraft(m.yes === true); return;
-    case 'texts_sum': try { const line = await sumTexts(str(m.who, 80) || null); dash({ kind: 'texts_sum', text: line }); if (m.aloud !== false) quickSay(line, 'neutral'); } catch (e) { dash({ kind: 'texts_sum', text: '' }); throw e; } return;
-    case 'call': dash({ kind: 'note', text: await dial(str(m.to, 80)) }); return;
-    case 'phone_link': winOpen(PHONE_LINK); return;
+    case 'screens_on': config.screens = m.on === true; saveConfig(); if (config.screens) await hub.start(); else hub.stop(); return;
+    case 'screens_code': hub.newCode(); return;
+    case 'screens_drop': hub.drop(id); return;
+    case 'screens_show': if (Object.hasOwn(SHOWS, id)) { config.screenShows = { ...cleanShows(config.screenShows), [id]: m.on === true }; saveConfig(); hub.spread(); } break;
     case 'guard': if (WIN) guard.check(); return;
     case 'guard_scan': { if (!WIN) return; const kinds = { quick: () => guard.quick(), downloads: () => guard.file(DOWNLOADS, 'Your Downloads folder') }; await kinds[m.what === 'downloads' ? 'downloads' : 'quick'](); return; }
     case 'guard_update': if (WIN) { await guard.update(); dash({ kind: 'note', text: 'Up to date on viruses.' }); } return;
@@ -3247,7 +3195,7 @@ const SPEECH_LANGS = ['auto', 'en-US', 'ar-SA', 'he-IL', 'es-ES', 'fr-FR', 'de-D
 const speechLangId = () => (SPEECH_LANGS.includes(config.speechLang) ? config.speechLang : 'auto');
 let langInfo = null; // what the voice helper settled on for it: { id, engine, online }
 const voiceConfig = () => {
-  send({ type: 'voice_config', enabled: VOICE_OK && config.voice && voiceReady(), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: wakeName(config), wakeNames: wakeNames(config), wakeBare: config.wakeBare === true, pauseEnds: pauseSeconds(config.pauseEnds), gain: SETTINGS.gain(config.gain) ?? 1, sensitivity: SETTINGS.sensitivity(config.sensitivity) ?? 50, lang: MAC ? speechLangId() : 'auto', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
+  send({ type: 'voice_config', enabled: VOICE_OK && config.voice && voiceReady(), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: wakeName(config), wakeNames: wakeNames(config), soon: config.soonEnds !== false, wakeBare: config.wakeBare === true, pauseEnds: pauseSeconds(config.pauseEnds), gain: SETTINGS.gain(config.gain) ?? 1, sensitivity: SETTINGS.sensitivity(config.sensitivity) ?? 50, lang: MAC ? speechLangId() : 'auto', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
   // The native listening pill beside the cursor stays hidden while the notch capsule is where I appear.
   send({ type: 'pill', on: notchMode() === 'off' });
 };
@@ -3302,8 +3250,8 @@ function onVoice(m) {
   if (m.type === 'voice_state' && m.state === 'listening') duckNow();
   if (m.type === 'voice_id') return onVoiceId(m);
   if (m.type === 'voice_stranger') return onStranger();
-  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
-  else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
+  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); greet(6); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
+  else if (m.type === 'voice_state' && m.state === 'processing') { greet(); frontSoon = { at: Date.now(), p: whereNow() }; }
   else if (m.type === 'voice' && m.text?.trim()) {
     // Key release to the words arriving (mic tail and the recogniser finishing), to see what that step costs.
     if (typeof m.ms === 'number') logLine('voice_final', { ms: m.ms, via: String(m.via ?? ''), chars: m.text.trim().length });
@@ -3392,7 +3340,7 @@ function panelAsk({ id, text }) {
   reply(null);
 }
 async function typeToAsk({ interrupt = false, value = '' } = {}) {
-  warmUp();
+  warmUp(); greet(6);
   if (VOICE_ON()) speech.prewarm(); // the reply may be spoken: its socket opens while they type
   frontSoon = { at: Date.now(), p: whereNow() }; // and the front window, as for talking
   const ctl = barAsk = new AbortController();

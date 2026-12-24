@@ -2268,6 +2268,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
                 to_voice(app, &json!({ "cmd": "wake_name", "word": name, "words": msg.get("wakeNames").cloned().unwrap_or(json!([])), "bare": msg.get("wakeBare").and_then(Value::as_bool) == Some(true) }));
                 let pause = msg.get("pauseEnds").and_then(Value::as_f64).unwrap_or(1.5);
                 to_voice(app, &json!({ "cmd": "pause_ends", "seconds": pause }));
+                to_voice(app, &json!({ "cmd": "soon", "on": msg.get("soon").and_then(Value::as_bool) != Some(false) }));
                 // Mic boost and sensitivity (Windows and Linux helper only).
                 to_voice(app, &json!({ "cmd": "gain", "gain": msg.get("gain").cloned().unwrap_or(json!(1.0)), "sensitivity": msg.get("sensitivity").cloned().unwrap_or(json!(50)) }));
                 // The language takes are recognised in ("auto": the Mac's own language list). macOS helper only.

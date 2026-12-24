@@ -35,11 +35,9 @@ them only when you ask it something about school.
 happens on your computer. A picture leaves it only when you ask Jarvis to look at something: that one goes to your AI
 provider with the question. No pictures are kept.
 
-**Your texts**, only if you switch them on, are read on your computer from the notifications Microsoft Phone Link shows.
-They're kept in Jarvis' data folder (the last 800) with the names and numbers from any contacts file you add, and you can
-clear both from the Texts tab. Nothing is sent to Claude unless you ask about your texts or ask for a summary; messages
-that look like sign-in codes are never sent or read aloud. A text goes out only after you say yes to it. With a cloud
-voice, a text read aloud is sent to that voice service, like anything else he says.
+**Other screens**, only if you switch them on, get what you pick (schedule, to-dos, weather, lights; grades and the email count
+are off to begin with) straight from your computer. It answers only devices on your home network that were paired with a code
+shown on your computer, and you can remove one any time. The connection isn't encrypted, so use it on a network you trust.
 
 **Virus scans** are done by Microsoft Defender on your computer. Jarvis only starts them and shows the result.
 

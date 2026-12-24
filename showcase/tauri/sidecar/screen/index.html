@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title>
+<style nonce="%nonce%">
+:root { color-scheme: dark; --void: #020a12; --text: #dff3ff; --soft: #9fc0d2; --faint: #7596a8; --cyan: #6fdcff; --edge: rgba(111, 220, 255, .22); }
+* { box-sizing: border-box; margin: 0; } [hidden] { display: none !important; }
+body { min-height: 100vh; background: radial-gradient(ellipse at 50% 30%, #082338, var(--void) 70%); color: var(--text); font: 18px/1.45 "Segoe UI", "Noto Sans", system-ui, sans-serif; padding: clamp(18px, 3.4vw, 48px); display: grid; grid-template-rows: auto 1fr auto; gap: 28px; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; } #time { font-size: clamp(56px, 12vw, 150px); line-height: .95; font-weight: 200; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } #date { color: var(--soft); font-size: clamp(18px, 2.4vw, 28px); margin-top: 10px; }
+#sky { text-align: right; } #sky b { font-size: clamp(34px, 6vw, 72px); font-weight: 200; line-height: 1; display: block; } #sky span { color: var(--soft); }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 32px; align-content: start; } h2 { font-size: 17px; font-weight: 600; color: var(--cyan); padding-bottom: 8px; border-bottom: 1px solid var(--edge); margin-bottom: 6px; }
+.row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; } .row > :first-child { min-width: 0; overflow-wrap: anywhere; } .row small { color: var(--soft); white-space: nowrap; font-size: 16px; } .late small { color: #ffc46b; } .none { color: var(--faint); padding: 8px 0; }
+footer { display: flex; justify-content: space-between; align-items: flex-end; color: var(--faint); font-size: 15px; } .word svg { height: 30px; width: auto; display: block; color: var(--text); opacity: .75; }
+#pair { place-self: center; display: grid; gap: 18px; justify-items: center; text-align: center; max-width: 420px; } #pair .mark svg { height: 92px; color: var(--cyan); display: block; } #pair p { color: var(--soft); } input, button { font: inherit; color: inherit; border-radius: 8px; border: 1px solid var(--edge); padding: 12px 16px; background: #051827; width: 100%; } #code { font-size: 34px; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; } button { background: var(--cyan); color: #03202f; font-weight: 600; cursor: pointer; } :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; } form { display: grid; gap: 12px; width: 100%; } #why { color: #ffc46b; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<header id="top"><div><div id="time"></div><div id="date"></div></div><div id="sky"></div></header>
+<main id="main"></main>
+<section id="pair" hidden><div class="mark" aria-hidden="true">%mark%</div><h1>Pair this screen</h1><p>On your PC, open Jarvis, then Settings, Screens, and press “Pair a screen”.</p><form id="f"><input id="code" inputmode="numeric" autocomplete="off" maxlength="7" aria-label="The six-digit code" placeholder="000000"><input id="name" maxlength="40" autocomplete="off" aria-label="A name for this screen" placeholder="Name it: Kitchen, Desk"><button>Pair</button></form><p id="why" role="status"></p></section>
+<footer id="foot"><span id="note"></span><span class="word">%word%</span></footer>
+<script nonce="%nonce%">
+const $ = (id) => document.getElementById(id), S = {}; let es = null, lost = 0;
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k != null)); return e; };
+const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), row = (a, b, late) => el('div', `row${late ? ' late' : ''}`, el('span', '', String(a)), b ? el('small', '', String(b)) : null);
+const day = (ms) => { const d = new Date(ms), n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return d.toDateString() === n.toDateString() ? '' : d.toDateString() === t.toDateString() ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short' }); };
+function draw() {
+  const n = new Date(); $('time').textContent = time(n); $('date').textContent = n.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const w = S.weather; $('sky').replaceChildren(...(w ? [el('b', '', `${w.temp}°`), el('span', '', [w.sky, w.high != null ? `${w.high}° / ${w.low}°` : ''].filter(Boolean).join(', '))] : []));
+  const box = (title, rows, none) => rows && el('section', '', el('h2', '', title), ...(rows.length ? rows : [el('p', 'none', none)]));
+  const ev = S.calendar?.filter((e) => (e.end ?? e.start) > Date.now()).slice(0, 7);
+  $('main').replaceChildren(...[box('Coming up', ev?.map((e) => row(e.title, [day(e.start), e.allDay ? (day(e.start) ? '' : 'Today') : time(e.start)].filter(Boolean).join(' '))), 'Nothing on the calendar.'), box('To do', S.lists?.map((i) => row(i.text, i.when, i.overdue)), 'All clear.'), box('Lights on', S.lights?.map((l) => row(l)), 'All off.'), box('Grades', S.school?.map((c) => row(c.name, c.grade)), 'None yet.')].filter(Boolean));
+  $('note').textContent = lost ? `Can’t reach your PC. Last heard ${time(lost)}` : [S.now?.mode ? `${S.now.mode} mode` : '', S.mail ? `${S.mail} new ${S.mail === 1 ? 'email' : 'emails'}` : ''].filter(Boolean).join(', ');
+}
+function pairing(on) { $('pair').hidden = !on; for (const id of ['top', 'main']) $(id).hidden = on; if (on) $('code').focus(); }
+let heard = Date.now();
+function connect() {
+  es?.close(); es = new EventSource('/live'); es.onmessage = (e) => { heard = Date.now(); lost = 0; Object.assign(S, JSON.parse(e.data).items); pairing(false); draw(); };
+  es.onerror = async () => { es.close(); const r = await fetch('/live', { signal: AbortSignal.timeout(4000) }).then((x) => { x.body?.cancel(); return x.status; }, () => 0); if (r === 401) return pairing(true); lost ||= heard; draw(); setTimeout(connect, 5000); };
+}
+$('f').onsubmit = async (e) => { e.preventDefault(); $('why').textContent = ''; const r = await fetch('/pair', { method: 'POST', body: JSON.stringify({ code: $('code').value, name: $('name').value }) }).then((x) => x.json()).catch(() => ({ why: 'Can’t reach your PC.' })); if (r.ok) connect(); else $('why').textContent = r.why ?? 'That didn’t work.'; };
+setInterval(draw, 5000); draw(); connect();
+</script>
+</body>
+</html>

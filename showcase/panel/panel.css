@@ -529,3 +529,10 @@ body .px::before { clip-path: none; border-radius: calc(var(--radius) - 1px); co
 /* The full name, on the About page. */
 .wordmark { padding: 6px 2px 20px; color: #eaf7ff; }
 .wordmark svg { width: min(300px, 100%); height: auto; display: block; }
+/* The logo is a filled shape; the panel's icons are lines, and their rule (18px, no fill) hid it. */
+.frame .wordmark svg, .frame .head-word svg, .frame .maker-mark svg { fill: currentColor; stroke: none; }
+.frame .wordmark svg { width: min(300px, 100%); height: auto; } .frame .maker-mark svg { width: 100%; height: auto; }
+.head-word { position: absolute; right: 100px; top: 24px; color: var(--ink); opacity: .7; pointer-events: none; } .frame .head-word svg { display: block; height: 28px; width: auto; }
+.head:has(#head-update:not([hidden]):not(:empty)) .head-word { right: 210px; }
+@media (max-width: 760px) { .head-word { display: none; } }
+.frame:has(#pane-about:not([hidden])) .head-word { display: none; }

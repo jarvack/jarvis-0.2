@@ -1211,7 +1211,7 @@
   import('../dashboard/logo.js').then((m) => { maker.firstChild.innerHTML = m.markSVG(); }).catch(() => {});
   // The full Borman Industries name (dashboard/logo.js, shapes of our own).
   const wordmark = el('div', { className: 'wordmark' });
-  import('../dashboard/logo.js').then((m) => { wordmark.innerHTML = m.wordSVG(); }).catch(() => {});
+  import('../dashboard/logo.js').then((m) => { wordmark.innerHTML = m.wordSVG(); document.getElementById('head-word').innerHTML = m.wordSVG(); }).catch(() => {});
   function aboutPage() {
     return [
       wordmark,

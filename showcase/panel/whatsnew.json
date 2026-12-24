@@ -1,6 +1,42 @@
 {
   "updates": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "improved",
+          "title": "Quicker answers",
+          "text": "I start once you sound finished, and no longer listen to the same words twice."
+        },
+        {
+          "kind": "improved",
+          "title": "No thinking pause",
+          "text": "I start talking right away. For harder questions, switch it off under Conversation."
+        },
+        {
+          "kind": "new",
+          "title": "Protection has its own tab",
+          "text": "The virus scan was hidden inside Settings. Now it is in the top row."
+        },
+        {
+          "kind": "new",
+          "title": "Other screens",
+          "text": "Settings, Screens: show your day on a Raspberry Pi or a tablet, paired with a code."
+        },
+        {
+          "kind": "improved",
+          "title": "More of the logo",
+          "text": "The B and the full name turn up in a few more places."
+        },
+        {
+          "kind": "fixed",
+          "title": "Texts are gone",
+          "text": "The tab came out, and the messages and contacts it kept are deleted."
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-23",
       "items": [
@@ -1576,17 +1612,6 @@
           "kind": "new",
           "title": "Windows catches up",
           "text": "On Windows, Jarvis can now click and type for you, snap an area and circle things."
-        }
-      ]
-    },
-    {
-      "version": "0.1.29",
-      "date": "2026-11-09",
-      "items": [
-        {
-          "kind": "fixed",
-          "title": "Saving temp files on Windows",
-          "text": "A safety check wrongly blocked saving temp files on Windows. Fixed."
         }
       ]
     }

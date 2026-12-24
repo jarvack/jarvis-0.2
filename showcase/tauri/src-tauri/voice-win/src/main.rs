@@ -159,6 +159,11 @@ const RELEASE_DEBOUNCE: f64 = 0.09;
 // How long a quiet stretch ends a hands-free take. The panel's "Wait after I speak" setting changes it ({"cmd":"pause_ends"}).
 const DEFAULT_PAUSE_ENDS: f64 = 1.5;
 const MIN_PAUSE_ENDS: f64 = 0.3;
+// With "answer sooner" on, a sentence that sounds finished waits only this long (never longer than the setting).
+const SOON_ENDS: f64 = 0.8;
+// This much quiet after a voice, and what was said is read at once instead of at the next turn: the words are then in
+// before the pause is over.
+const LULL: f64 = 0.25;
 const MAX_PAUSE_ENDS: f64 = 30.0;
 const MAX_SESSION: f64 = 60.0;
 // Keep the mic open a moment after release so a word said while letting go isn't clipped.
@@ -218,6 +223,21 @@ impl NoiseFloor {
 }
 
 /// What was said, ignoring case and punctuation: a re-read that only moves a comma isn't new words.
+/// Whether a sentence could end here. The recogniser puts a full stop after nearly everything, so it's the last word that
+/// tells: "turn on the" goes on, and so does anything left on a comma.
+fn sounds_finished(text: &str) -> bool {
+    const MORE: [&str; 62] = [
+        "a", "an", "the", "and", "or", "but", "so", "because", "cause", "if", "when", "while", "that", "than", "then", "to", "for", "of", "with", "from", "in", "at", "by", "about", "into", "as", "like", "my", "your", "his", "her", "their", "our", "its", "this", "is", "are", "was", "were", "am", "be",
+        "um", "uh", "uhm", "hmm", "er", "well", "also", "plus", "maybe", "i", "we", "they", "he", "she", "im", "can", "could", "would", "should", "will", "called",
+    ];
+    let t = text.trim_end();
+    if t.is_empty() || t.ends_with([',', ':', ';', '-', '…']) || t.ends_with("..") {
+        return false;
+    }
+    let all = words(t);
+    all.split_whitespace().last().is_some_and(|w| !MORE.contains(&w.replace('\'', "").as_str()))
+}
+
 fn words(text: &str) -> String {
     text.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -231,6 +251,8 @@ struct Voice {
     nothing_wait: f64,
     /// How long a quiet stretch ends a hands-free take (the "Wait after I speak" setting).
     pause_ends: f64,
+    /// Ends a take sooner when the words sound finished.
+    soon: bool,
     /// The sensitivity setting, as what the loudness bars are multiplied by.
     bar: f64,
     /// The panel shows the mic's level: it stays open for it, even with the wake word off.
@@ -307,6 +329,7 @@ impl Voice {
             listen_at: 0.0,
             nothing_wait: 8.0,
             pause_ends: DEFAULT_PAUSE_ENDS,
+            soon: true,
             bar: 1.0,
             meter: false,
             meter_at: 0.0,
@@ -463,11 +486,23 @@ impl Voice {
                     self.released_at = None;
                     return;
                 }
-                let quiet = now - self.heard_at.max(self.voice_at);
+                // Words read after the voice stopped are all there is, so the pause counts from the voice itself, not from
+                // when the reading came back.
+                let settled = self.settled();
+                let quiet = now - if settled { self.voice_at } else { self.heard_at.max(self.voice_at) };
+                let wait = if settled && self.soon && sounds_finished(&self.best) { self.pause_ends.min(SOON_ENDS) } else { self.pause_ends };
                 let stale = self.read_len.saturating_sub(self.heard_len) as f64 / RATE as f64;
-                if !self.best.is_empty() && quiet > self.pause_ends {
+                if !self.best.is_empty() && quiet > wait {
                     self.end("pause", now);
+                    // Nothing was said since the last reading: a second one of the same sound would only add to the wait.
+                    // Teaching the voice and checking whose it is need that reading, so they keep it.
+                    let done = settled && !self.open && !self.learning;
                     self.finish();
+                    if done {
+                        self.finalize();
+                    } else if self.tail_until.is_some() {
+                        self.tail_until = Some(now); // already quiet: no last word to wait for
+                    }
                 } else if !self.best.is_empty() && stale > STALE_ENDS {
                     self.end("no new words", now);
                     self.finish();
@@ -481,6 +516,11 @@ impl Voice {
             }
             Phase::Finishing => {}
         }
+    }
+
+    /// The latest reading began after the voice had stopped, and it's back.
+    fn settled(&self) -> bool {
+        !self.reading && !self.best.is_empty() && self.read_len > 0 && self.read_at >= self.voice_at + LULL * 0.8
     }
 
     fn end(&self, why: &str, now: f64) {
@@ -559,11 +599,15 @@ impl Voice {
     // While listening: re-read the whole take now and then, for live text and pause detection.
     fn maybe_read(&mut self, now: f64) {
         let Some(engine) = &self.engine else { return };
-        if !self.spoke || self.reading || now - self.read_at < READ_EVERY {
+        if !self.spoke || self.reading {
+            return;
+        }
+        let lull = now - self.voice_at >= LULL && self.read_at < self.voice_at + LULL * 0.8;
+        if !lull && now - self.read_at < READ_EVERY {
             return;
         }
         let audio = self.buf.lock().unwrap().clone();
-        if audio.len() < RATE as usize / 2 || audio.len() < self.read_len + RATE as usize * 3 / 10 {
+        if audio.len() < RATE as usize / 2 || (!lull && audio.len() < self.read_len + RATE as usize * 3 / 10) {
             return;
         }
         self.read_at = now;
@@ -1063,6 +1107,7 @@ impl Voice {
                         self.stop_wake();
                     }
                 }
+                Some("soon") => self.soon = msg.get("on").and_then(Value::as_bool) != Some(false),
                 Some("pause_ends") => {
                     let secs = msg.get("seconds").and_then(Value::as_f64).filter(|s| s.is_finite()).unwrap_or(DEFAULT_PAUSE_ENDS);
                     self.pause_ends = secs.clamp(MIN_PAUSE_ENDS, MAX_PAUSE_ENDS);
@@ -1335,6 +1380,50 @@ mod tests {
         v.tick();
         assert_eq!(v.phase, Phase::Finishing, "5 s of sound without new words ends it, noise or not");
         let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn a_finished_sentence_is_answered_sooner() {
+        for t in ["Turn on the lights.", "What's the weather?", "Stop.", "Turn it on"] {
+            assert!(sounds_finished(t), "{t}");
+        }
+        for t in ["", "Turn on the.", "Remind me to", "Lights off, ", "And then...", "I'm", "What's the weather in."] {
+            assert!(!sounds_finished(t), "{t}");
+        }
+        // The voice stopped at 10.0 and the reading that began at 10.25 is back.
+        let start = |text: &str| {
+            let (mut v, jobs, wav) = voice();
+            v.toggle();
+            (v.voice_at, v.heard_at, v.read_at, v.read_len, v.best) = (10.0, 10.6, 10.25, 32000, text.into());
+            v.listen_at = 8.0;
+            v.spoke = true;
+            (v, jobs, wav)
+        };
+        let up = || keys::Held::default();
+        let (mut v, jobs, _w) = start("Turn on the lights.");
+        v.tick_keys(10.7, up());
+        assert_eq!(v.phase, Phase::HandsFree, "a breath isn't the end");
+        v.tick_keys(10.85, up());
+        assert_eq!(v.phase, Phase::Idle, "sent, with no second reading");
+        assert!(jobs.try_recv().is_err());
+        let (mut v, _jobs, _w) = start("Turn on the");
+        v.tick_keys(11.3, up());
+        assert_eq!(v.phase, Phase::HandsFree, "an unfinished one gets the whole pause");
+        v.tick_keys(11.55, up());
+        assert_eq!(v.phase, Phase::Idle);
+        let (mut v, _jobs, _w) = start("Turn on the lights.");
+        v.soon = false;
+        v.tick_keys(11.3, up());
+        assert_eq!(v.phase, Phase::HandsFree, "switched off: the setting as it is");
+        // Still talking after the last reading, or whose voice it is has to be checked: the closing reading stays.
+        let (mut v, _jobs, _w) = start("Turn on the lights.");
+        v.open = true;
+        v.tick_keys(10.85, up());
+        assert_eq!(v.phase, Phase::Finishing);
+        let (mut v, _jobs, _w) = start("Turn on the lights.");
+        v.read_at = 9.5;
+        v.tick_keys(11.0, up());
+        assert_eq!(v.phase, Phase::HandsFree);
     }
 
     #[test]

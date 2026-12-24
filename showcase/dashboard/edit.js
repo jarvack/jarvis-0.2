@@ -1,11 +1,13 @@
 // The Edit tab. What's asked for lives in the app core (sidecar/edits.mjs) as a list of settings, whether it was pressed,
 // typed or said; this draws the picture with them, live. Photos are finished here at full size, videos by the core.
 const NS = 'http://www.w3.org/2000/svg';
+import { markSVG } from './logo.js';
 export function editView({ h, fill, press, sure, tell, toast, getState }) {
   let S = null, looks = {}, levels = {}, media = null, shown = '', ready = false, cropping = null, before = false, drag = null, railKey = '', raf = 0, dragText = null, more = false; try { more = localStorage.getItem('edit-more') === '1'; } catch { /* no storage */ }
   const canvas = h('canvas.edit-canvas', { tabIndex: 0, 'aria-label': 'The picture' }), stage = h('div.edit-stage', canvas), rail = h('div.rail'), line = h('div.timeline'), g = canvas.getContext('2d');
   const file = h('input', { type: 'file', accept: '.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.mp4,.mov,.m4v,.webm,.mkv,.avi', hidden: true, onchange: () => { if (file.files[0]) bring(file.files[0]); file.value = ''; } });
-  const cover = h('div.edit-empty', h('h2', 'Edit a photo or video'), h('p', 'Drop one here, paste it, or open it. Then say what you want: “crop it to a square”, “make it brighter”, “cut the first five seconds”.'), h('div.row', press('Open a file', () => file.click(), 'solid')), h('p.hint', 'You’re always working on a copy. The original never changes.')), note = h('div.edit-note', { role: 'status', hidden: true });
+  const crest = h('div.crest', { 'aria-hidden': 'true' }); crest.innerHTML = markSVG();
+  const cover = h('div.edit-empty', crest, h('h2', 'Edit a photo or video'), h('p', 'Drop one here, paste it, or open it. Then say what you want: “crop it to a square”, “make it brighter”, “cut the first five seconds”.'), h('div.row', press('Open a file', () => file.click(), 'solid')), h('p.hint', 'You’re always working on a copy. The original never changes.')), note = h('div.edit-note', { role: 'status', hidden: true });
   const root = h('div.view.split.edit', h('div.edit-main', stage, cover, note, line), rail, file), change = (...ops) => tell('edit', { ops }), doc = () => S?.doc ?? null, video = () => doc()?.kind === 'video';
   // One filter does it all, on the screen and in the finished photo.
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.style.position = 'absolute'; root.append(svg);
