@@ -81,7 +81,7 @@ import { z } from 'zod';
 import { quickCommand, quickLine } from './quick.mjs';
 import * as routines from './routines.mjs';
 import * as named from './lists.mjs';
-import { createChecks, dayDate, meant, sayDay, whichDay } from './checks.mjs';
+import { createChecks, dayDate, meant, sayDay, sayHistory, whichDay } from './checks.mjs';
 import { createCalendar } from './calendar.mjs';
 import { createSchool, needText } from './school.mjs';
 import { cleanLink, findSaved, musicLine, playButton, saveMusic, songText, spotifyLink } from './music.mjs';
@@ -2446,6 +2446,8 @@ setInterval(refreshAll, 10 * 60_000).unref?.();
 
 const briefDue = (byVoice) => !!config.morningBrief && byVoice && config.briefDay !== briefDay();
 const checks = createChecks();
+/** Their history as a graph, where they are: on the phone that asked, or on the dashboard. */
+function showGraph(h, year = null) { if (onPhone()) phone.send({ t: 'graph', name: h.name, weeks: h.weeks.filter((w) => !year || w.key.startsWith(String(year))), year }); else openDash('checks', { history: h.id, year }); }
 // What the briefing uses, waited for 6 s at most: what isn't in by then is left out.
 async function gatherBrief() {
   await Promise.race([refreshAll(), new Promise((r) => setTimeout(r, 6000))]);
@@ -2495,7 +2497,9 @@ async function quick(text, byVoice = false) {
   }
   if (q.do === 'checks') {
     const c = meant(checks, q.what); if (!c) return false; // not one of theirs: the AI gets it
-    interruptQuietly('checks'); speech.stop(); activity.asked(text); const key = whichDay(q.day);
+    interruptQuietly('checks'); speech.stop(); activity.asked(text);
+    if (q.act === 'graph') { const y = new Date().getFullYear(), year = q.year === 'this year' ? y : q.year === 'last year' ? y - 1 : Number(q.year) || null, h = checks.history(c.id), line = sayHistory(h, year); if (h.weeks.length) showGraph(h, year); logLine('quick', { checks: 'graph' }); noteQuick(line); quickSay(line, 'happy'); listenOn(line); return true; }
+    const key = whichDay(q.day);
     if (q.act === 'mark') { await checks.mark(c.id, key, { state: 'done' }); dashState(); }
     const d = checks.view(3).find((x) => x.id === c.id).weeks.flat().find((x) => x.key === key), line = q.act === 'mark' ? `${c.name} is ticked off${q.day === 'today' ? '' : ` for ${q.day}`}.` : d ? sayDay(d, q.day) : `Nothing planned for ${q.day}.`;
     logLine('quick', { checks: q.act }); noteQuick(line); quickSay(line, 'happy'); listenOn(line); return true;
@@ -2831,6 +2835,7 @@ function jarvisTools() {
     },
     checks: async (a) => {
       if (a.action === 'read') return checks.text(a.name);
+      if (a.action === 'history') { const h = checks.history(a.name); if (h.weeks.length) showGraph(h); return checks.historyText(h.id); }
       if (a.action === 'save') { const c = await checks.save({ name: a.name, days: a.days }); dashState(); return `Saved. ${checks.text(c.id)}`; }
       if (a.action === 'steps') { const c = await checks.setSteps(a.name, a.plan, a.steps); dashState(); return `Saved. ${checks.text(c.id)}`; }
       if (a.action === 'delete') { if (!a.name) throw new Error('Which one?'); const c = await checks.drop(a.name); dashState(); return `Deleted ${c.name}.`; }
@@ -2957,6 +2962,7 @@ async function onDash(m) {
     case 'toggle': await toggleItem(id); break;
     case 'drop': await updateCommitment(id, { status: 'dropped' }); menu(); scheduleReminders(); break;
     case 'checks_save': { const c = await checks.save({ id: m.id ? id : null, name: str(m.name, 60), days: Array.isArray(m.days) ? m.days : [] }); dash({ kind: 'checks_saved', id: c.id }); break; }
+    case 'checks_history': dash({ kind: 'checks_history', h: checks.history(id) }); break;
     case 'checks_drop': await checks.drop(id); break;
     case 'checks_mark': await checks.mark(id, String(m.day), { state: m.state, note: m.note }); break;
     case 'checks_step': await checks.step(id, String(m.day), String(m.step)); break;

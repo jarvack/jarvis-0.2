@@ -64,8 +64,8 @@ export function createJarvisTools(d) {
       execute: async (a) => d.lists(a),
     },
     {
-      name: 'weekly_checks', description: "Weekly plans ticked off by day (gym: Monday arms, Tuesday legs). read: this week. save: name, 7 days, Sunday first, '' for none. steps: exercises for a day's words (plan). done, unable (missed) or clear a day, or one item. day: today, a weekday or YYYY-MM-DD.",
-      parameters: z.object({ action: z.enum(['read', 'save', 'steps', 'done', 'unable', 'clear', 'delete']), name: z.string().max(60).optional(), day: z.string().max(20).optional(), item: z.string().max(120).optional(), note: z.string().max(200).optional(), days: z.array(z.string().max(80)).max(7).optional(), plan: z.string().max(80).optional(), steps: z.array(z.string().max(120)).max(30).optional() }),
+      name: 'weekly_checks', description: "Weekly plans ticked off by day (gym: Monday arms). read: this week. history: every week, shown as a graph. save: name, 7 days, Sunday first, '' for none. steps: exercises for a day's words (plan). done, unable or clear: a day or one item. day: weekday or YYYY-MM-DD.",
+      parameters: z.object({ action: z.enum(['read', 'history', 'save', 'steps', 'done', 'unable', 'clear', 'delete']), name: z.string().max(60).optional(), day: z.string().max(20).optional(), item: z.string().max(120).optional(), note: z.string().max(200).optional(), days: z.array(z.string().max(80)).max(7).optional(), plan: z.string().max(80).optional(), steps: z.array(z.string().max(120)).max(30).optional() }),
       execute: async (a) => d.checks(a),
     },
     {

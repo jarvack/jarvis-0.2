@@ -31,9 +31,17 @@ function hear(m) {
   else if (m.t === 'say') { him = null; line('him', plain(m.text)); busy = false; }
   else if (m.t === 'work') { busy = true; him = null; raw = ''; }
   else if (m.t === 'done') { busy = false; him = null; raw = ''; if (m.error) line('him bad', m.error); }
+  else if (m.t === 'graph') graph(m);
   else if (m.t === 'pcm') player.add(m);
   else if (m.t === 'hush') player.stop();
   else if (m.t === 'ask') question(m); else if (m.t === 'unask') { if (askId === m.id) question(null); }
+}
+/** Their weekly checks as bars, one a week (one a month past a year and a bit). */
+function graph(m) {
+  let l = m.weeks; if (l.length > 60) { const by = new Map(); for (const w of l) { const k = w.key.slice(0, 7), x = by.get(k) ?? { key: `${k}-01`, done: 0, unable: 0, missed: 0 }; for (const s of ['done', 'unable', 'missed']) x[s] += w[s]; by.set(k, x); } l = [...by.values()]; }
+  const top = Math.max(1, ...l.map((w) => w.done + w.unable + w.missed)), when = (k) => { const [y, mo, d] = k.split('-'); return new Date(+y, mo - 1, +d).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); }, n = (s) => l.reduce((a, w) => a + w[s], 0);
+  const bars = el('div', 'bars', ...l.map((w) => { const c = el('div', 'bar', ...['missed', 'unable', 'done'].filter((s) => w[s]).map((s) => { const i = el('i', s); i.style.height = `${(100 * w[s]) / top}%`; return i; })); return c; })); bars.setAttribute('role', 'img'); bars.setAttribute('aria-label', `${m.name}: ${n('done')} done, ${n('unable')} unable, ${n('missed')} missed`);
+  $('hello').hidden = true; $('talk').append(el('div', 'graph', el('b', '', `${m.name}${m.year ? ` ${m.year}` : ''}, days ${m.weeks.length > 60 ? 'a month' : 'a week'}`), bars, el('div', 'ends2', el('span', '', when(l[0].key)), el('span', '', `up to ${top}`), el('span', '', when(l.at(-1).key))), el('div', 'key', ...['done', 'unable', 'missed'].map((s) => el('span', '', el('i', s), `${s[0].toUpperCase()}${s.slice(1)} ${n(s)}`))))); $('talk').scrollTop = 1e9;
 }
 function question(m) {
   askId = m?.id ?? null; $('ask').hidden = !m; if (!m) return; const give = (text) => { question(null); post('/answer', { id: m.id, text }).catch((e) => line('him bad', e.message)); };
