@@ -7,6 +7,7 @@ import { newsView } from './news.js';
 import { editView } from './edit.js';
 import { screensView } from './screens.js';
 import { phoneView } from './phone.js';
+import { checksView } from './checks.js';
 import { guardView } from './guard.js';
 import { watchView } from './watch.js';
 import { camera } from './camera.js';
@@ -38,8 +39,8 @@ const hueOf = (source) => (source === 'Jarvis' ? HUES[0] : HUES[1 + Math.max(0, 
 
 let state = null, tab = 'home', scenes = null, noGL = false;
 // Tabs as people see them, each with the views in it. A group with more than one shows them in a second row.
-const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'phone', 'screens', 'costs']]];
-const NAMES = { calendar: 'Calendar', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', screens: 'Screens', phone: 'Phone' };
+const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'checks', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'phone', 'screens', 'costs']]];
+const NAMES = { calendar: 'Calendar', checks: 'Weekly checks', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', screens: 'Screens', phone: 'Phone' };
 const groupOf = (id) => GROUPS.find(([, , v]) => v.includes(id)), lastIn = {};
 const views = {}; // id → { root, update(state), enter(arg), leave() }
 const json = {}; const data = (name) => (json[name] ??= fetch(`data/${name}.json`).then((r) => r.json()));
@@ -96,10 +97,10 @@ const mailRow = (m, short = false) => h(`div.item.mailrow${m.unread ? '' : '.rea
 
 // ---------- home ----------
 views.home = (() => {
-  const wx = h('section.read'), day = h('section.read'), mail = h('section.read'), todo = h('section.read'), school = h('section.read'), music = h('section.read'), lamps = h('section.read'), vital = h('p.vital'), stage = h('div.stage', { 'aria-hidden': 'true' });
+  const wx = h('section.read'), day = h('section.read'), mail = h('section.read'), todo = h('section.read'), checks = h('section.read'), school = h('section.read'), music = h('section.read'), lamps = h('section.read'), vital = h('p.vital'), stage = h('div.stage', { 'aria-hidden': 'true' });
   const more = (label, to) => h('button', { onclick: () => go(to) }, label); let orb = null; const picks = h('div.row.wrap');
   return {
-    root: h('div.view.home', stage, h('div.side.l', wx, day, music, lamps, vital), h('div.mid', said), h('div.side.r', mail, school, todo)),
+    root: h('div.view.home', stage, h('div.side.l', wx, day, music, lamps, vital), h('div.mid', said), h('div.side.r', checks, mail, school, todo)),
     async enter() { const s = await threeD(stage); if (!s || tab !== 'home') return; orb ??= s.core(stage); stageShow(s, orb, stage); },
     tick() { orb?.set(mode(), loud()); },
     vitals(p) { vital.hidden = !p || state?.settings.pcLine === false; if (p) fill(vital, h('span', 'This PC'), ` ${p.cpu ?? 0}% busy, memory ${p.mem}% of ${p.memGb} GB${p.free != null ? `, ${p.free} GB free` : ''}`, p.trouble ? h('b', ` ${p.trouble}`) : null); },
@@ -117,6 +118,8 @@ views.home = (() => {
       fill(picks, s.music.slice(0, 5).map((m) => press(m.name, () => { tell('music', { word: 'play', target: m.name }); toast(`Putting on ${m.name}…`); }, 'quiet')));
       lamps.hidden = !s.lights.list.length; if (s.lights.list.length) fill(lamps, h('h2', 'Lights', h('button', { onclick: () => tell('ask', { text: s.lights.list.some((l) => l.on) ? 'lights off' : 'lights on' }) }, s.lights.list.some((l) => l.on) ? 'All off' : 'All on')), h('div.row.wrap.lamps', s.lights.list.slice(0, 10).map((l) => h('button.lamp', { 'aria-pressed': String(!!l.on), disabled: l.on == null, title: l.on == null ? 'Not answering' : '', onclick: () => tell('light', { id: l.id, on: !l.on }) }, h('i'), l.name))));
       this.vitals(s.pc);
+      const k = dayKey(new Date()), due2 = (s.checks ?? []).map((c) => [c, c.weeks[0].find((d) => d.key === k)]).filter(([, d]) => d?.text); checks.hidden = !due2.length;
+      fill(checks, h('h2', 'Checks', more('This week', 'checks')), due2.map(([c, d]) => h(`div.item${d.state === 'done' ? '.done' : ''}`, h(`button.tick${d.state === 'done' ? '.on' : ''}`, { 'aria-label': `${d.text}, done`, 'aria-pressed': String(d.state === 'done'), onclick: () => tell('checks_mark', { id: c.id, day: d.key, state: d.state === 'done' ? null : 'done' }) }), h('span.what', d.text, h('small', c.name)), h('span.t', d.state === 'unable' ? 'unable' : d.steps.length ? `${d.steps.filter((x) => x.done).length}/${d.steps.length}` : ''))));
       const r = [...s.today, ...s.later.filter((x) => !x.done)]; fill(todo, h('h2', 'Reminders', more('Lists', 'lists')), r.length ? r.slice(0, 7).map(remind) : h('p.empty', 'All clear. Say “remind me to…” any time.'));
     },
   };
@@ -328,7 +331,7 @@ views.settings = (() => {
 
 // ---------- school, world ----------
 const kit = { h, fill, press, sure, field, toggle, tell, toast, ago: since, getState: () => state };
-views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.screens = screensView(kit); views.phone = phoneView(kit); views.protection = guardView(kit);
+views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.screens = screensView(kit); views.checks = checksView(kit); views.phone = phoneView(kit); views.protection = guardView(kit);
 const cam = camera({ tell, toast, light: $('cam') }); $('cam').onclick = () => { tell('set', { key: 'camera', value: false }); toast('Camera off.'); };
 
 // ---------- the frame ----------
@@ -383,7 +386,7 @@ window.__dash = (m) => {
     const m2 = state.modes.find((x) => x.id === state.mode); $('mode').hidden = !m2; if (m2) $('mode').textContent = `${m2.name} mode`; $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
     cam.update(!!state.settings.camera, state.settings.cameraGreet !== false || !!state.arriveRoutine);
     views[tab].update?.(state);
-  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
+  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'checks_saved') views.checks.saved(m.id); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
 };
 const boot = h('div.boot'); boot.innerHTML = wordSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
 // While this window is in front it shows what's said itself, so the bubble by the pointer stays away.

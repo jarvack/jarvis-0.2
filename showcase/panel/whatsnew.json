@@ -1,6 +1,27 @@
 {
   "updates": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Weekly checks",
+          "text": "Under Planner: plan your week once, like gym days, and tick each day off every week."
+        },
+        {
+          "kind": "new",
+          "title": "Exercises inside each day",
+          "text": "Add what a day calls for and tick it off as you go, here or on your phone."
+        },
+        {
+          "kind": "new",
+          "title": "Ask about your workout",
+          "text": "Say “What’s my workout today?” or “Check off the gym.”"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-23",
       "items": [
@@ -1591,32 +1612,6 @@
           "kind": "fixed",
           "title": "Panel opens at full size",
           "text": "On Macs with mixed screens the panel opened half size or on the wrong screen. Fixed."
-        }
-      ]
-    },
-    {
-      "version": "0.1.31",
-      "date": "2026-11-09",
-      "items": [
-        {
-          "kind": "fixed",
-          "title": "No more silent stalls",
-          "text": "Sometimes Jarvis just went quiet. I found the cause and fixed it."
-        },
-        {
-          "kind": "fixed",
-          "title": "Chats survive updates",
-          "text": "Your chats and Get to Know Me answers no longer vanish after an update."
-        },
-        {
-          "kind": "fixed",
-          "title": "Typing cursor is back",
-          "text": "The blinking cursor in text boxes was hidden. You can see it again."
-        },
-        {
-          "kind": "new",
-          "title": "Updates in the panel",
-          "text": "When an update is ready, you'll see it at the top of the panel."
         }
       ]
     }

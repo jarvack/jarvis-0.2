@@ -32,15 +32,15 @@ test('turning the address on: a yes on the website, an administrator, or straigh
   on = false; says = ''; fail = false; assert.equal((await t.serve()).serving, true); assert.equal((await createTailscale({ exists: () => false }).look()).installed, false);
 });
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-')); let at = Date.now(); const got = { said: [], heard: [], answers: [], stops: 0 }; let words = 'what is next', failing = null;
-const phone = createPhone({ file: path.join(dir, 'p.db'), dir, port: 0, now: () => at, said: (t) => got.said.push(t), hear: async (f) => { got.heard.push(fs.readFileSync(f).length); if (failing) throw failing; return words; }, answer: (id, t) => got.answers.push([id, t]), stop: () => { got.stops++; }, today: () => ({ calendar: [], lists: [], weather: null }) });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-')); let at = Date.now(); const got = { said: [], heard: [], answers: [], stops: 0, checks: [] }; let words = 'what is next', failing = null;
+const phone = createPhone({ file: path.join(dir, 'p.db'), dir, port: 0, now: () => at, said: (t) => got.said.push(t), hear: async (f) => { got.heard.push(fs.readFileSync(f).length); if (failing) throw failing; return words; }, answer: (id, t) => got.answers.push([id, t]), stop: () => { got.stops++; }, check: async (m) => { if (!m.day) throw new Error('Which day?'); got.checks.push(m); }, today: () => ({ calendar: [], lists: [], weather: null }) });
 const call = (method, p, { body, cookie, headers = {} } = {}) => new Promise((ok, no) => { const r = http.request({ host: '127.0.0.1', port: phone.port(), method, path: p, headers: { ...TS, ...(cookie ? { cookie } : {}), ...headers } }, (res) => { const l = []; res.on('data', (b) => l.push(b)); res.on('end', () => { const text = Buffer.concat(l).toString(); let json = null; try { json = JSON.parse(text); } catch { /* a page */ } ok({ status: res.statusCode, headers: res.headers, text, json }); }); }); r.on('error', no); r.end(body); });
 test('the phone, from pairing to talking', async (t) => {
   await phone.start(); t.after(() => { phone.stop(); fs.rmSync(dir, { recursive: true, force: true }); }); let cookie;
   await t.test('the page opens, but nothing else does without a pairing', async () => {
     const r = await call('GET', '/'); assert.equal(r.status, 200); assert.ok(r.text.includes('<svg') && !r.text.includes('%mark%')); assert.match(r.headers['content-security-policy'], /default-src 'none'/);
     for (const f of ['/app.js', '/app.css', '/rec.js', '/sw.js', '/icon-180.png', '/app.webmanifest']) assert.equal((await call('GET', f)).status, 200, f);
-    for (const [m, p] of [['GET', '/today'], ['GET', '/live'], ['POST', '/ask'], ['POST', '/hear'], ['POST', '/answer'], ['POST', '/stop']]) assert.equal((await call(m, p, { body: m === 'POST' ? '{"text":"x"}' : undefined })).status, 401, p);
+    for (const [m, p] of [['GET', '/today'], ['GET', '/live'], ['POST', '/ask'], ['POST', '/hear'], ['POST', '/answer'], ['POST', '/stop'], ['POST', '/check']]) assert.equal((await call(m, p, { body: m === 'POST' ? '{"text":"x"}' : undefined })).status, 401, p);
     assert.equal((await call('GET', '/', { headers: { host: 'evil.example' } })).status, 403); assert.equal((await call('GET', '/../sidekick.mjs')).status, 401); assert.equal(got.said.length, 0);
   });
   await t.test('a code: five tries, ten minutes, once', async () => {
@@ -54,6 +54,7 @@ test('the phone, from pairing to talking', async (t) => {
     const r = await call('POST', '/hear', { cookie, body: Buffer.alloc(32_000) }); assert.equal(r.json.text, 'what is next'); assert.deepEqual(got.heard, [32_044]); assert.equal(got.said.at(-1), 'what is next');
     words = ''; const n = got.said.length; assert.equal((await call('POST', '/hear', { cookie, body: Buffer.alloc(32_000) })).json.text, ''); failing = new Error('Speech isn’t set up'); const f = await call('POST', '/hear', { cookie, body: Buffer.alloc(32_000) }); assert.equal(f.status, 503); assert.match(f.json.why, /set up/); assert.equal(got.said.length, n);
     assert.deepEqual(fs.readdirSync(dir).filter((x) => x.endsWith('.wav')), [], 'no recording is kept');
+    assert.ok((await call('POST', '/check', { cookie, body: '{"id":"w1","day":"2026-12-16","state":"done"}' })).json.lists); assert.deepEqual(got.checks, [{ id: 'w1', day: '2026-12-16', step: null, state: 'done' }]); assert.equal((await call('POST', '/check', { cookie, body: '{}' })).status, 400);
     await call('POST', '/answer', { cookie, body: '{"id":"a1","text":"Yes"}' }); await call('POST', '/stop', { cookie, body: '{}' }); await call('POST', '/sound', { cookie, body: '{"on":false}' }); assert.deepEqual(got.answers, [['a1', 'Yes']]); assert.equal(got.stops, 1); assert.equal(phone.sound, false);
   });
   await t.test('what he says arrives, again after a drop, and a removed phone is out', async () => {

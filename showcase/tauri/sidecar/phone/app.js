@@ -98,10 +98,18 @@ requestAnimationFrame(draw);
 
 // ---------- today ----------
 const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = (ms) => { const d = new Date(ms), n = new Date(); return d.toDateString() === n.toDateString() ? '' : d.toDateString() === new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).toDateString() ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short' }); };
+const row = (a, b, late) => el('div', `row${late ? ' late' : ''}`, el('span', '', String(a)), b ? el('small', '', String(b)) : null), part = (t, rows, none) => [el('h2', '', t), ...(rows.length ? rows : [el('p', 'none', none)])];
+/** One of today's weekly checks, to tick here: the day itself, and each exercise under it. */
+function checkRows(c) {
+  const tick = (text, small, on, cls, send) => { const b = el('button', `check ${cls}`, el('i', on ? 'on' : ''), el('span', '', text, small ? el('small', '', small) : null)); b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(on)); b.onclick = async () => { b.disabled = true; try { showDay(await post('/check', { id: c.id, day: c.key, ...send })); } catch (e) { b.disabled = false; $('list').prepend(el('p', 'none bad', e.message)); } }; return b; };
+  return [tick(c.text, c.state === 'unable' ? `${c.name}, unable` : c.name, c.state === 'done', 'main', { state: c.state === 'done' ? null : 'done' }), ...c.steps.map((s) => tick(s.text, '', s.done, 'sub', { step: s.id }))];
+}
+function showDay(s) {
+  $('list').replaceChildren(...(s.weather ? [el('p', 'big', `${s.weather.temp}°, ${s.weather.sky}`)] : []), ...(s.checks?.length ? [el('h2', '', 'Checks'), ...s.checks.flatMap(checkRows)] : []), ...part('To do', s.lists.map((i) => row(i.text, i.when, i.overdue)), 'All clear.'), ...part('Coming up', s.calendar.map((e) => row(e.title, [day(e.start), e.allDay ? (day(e.start) ? '' : 'Today') : time(e.start)].filter(Boolean).join(' '))), 'Nothing on the calendar.'));
+}
 $('day').onclick = async () => {
-  $('today').hidden = false; const l = $('list'); l.replaceChildren(el('p', 'none', 'One moment')); let s; try { const r = await fetch('/today', { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw 0; s = await r.json(); } catch { l.replaceChildren(el('p', 'none', 'Can’t reach your PC. It may be asleep or off.')); return; }
-  const row = (a, b, late) => el('div', `row${late ? ' late' : ''}`, el('span', '', String(a)), b ? el('small', '', String(b)) : null), part = (t, rows, none) => [el('h2', '', t), ...(rows.length ? rows : [el('p', 'none', none)])];
-  l.replaceChildren(...(s.weather ? [el('p', 'big', `${s.weather.temp}°, ${s.weather.sky}`)] : []), ...part('To do', s.lists.map((i) => row(i.text, i.when, i.overdue)), 'All clear.'), ...part('Coming up', s.calendar.map((e) => row(e.title, [day(e.start), e.allDay ? (day(e.start) ? '' : 'Today') : time(e.start)].filter(Boolean).join(' '))), 'Nothing on the calendar.'));
+  $('today').hidden = false; $('list').replaceChildren(el('p', 'none', 'One moment'));
+  try { const r = await fetch('/today', { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw 0; showDay(await r.json()); } catch { $('list').replaceChildren(el('p', 'none', 'Can’t reach your PC. It may be asleep or off.')); }
 };
 $('back').onclick = () => { $('today').hidden = true; };
 

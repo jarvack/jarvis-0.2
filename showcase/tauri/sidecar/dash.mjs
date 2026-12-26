@@ -64,6 +64,11 @@ export function createJarvisTools(d) {
       execute: async (a) => d.lists(a),
     },
     {
+      name: 'weekly_checks', description: "Weekly plans ticked off by day (gym: Monday arms, Tuesday legs). read: this week. save: name, 7 days, Sunday first, '' for none. steps: exercises for a day's words (plan). done, unable (missed) or clear a day, or one item. day: today, a weekday or YYYY-MM-DD.",
+      parameters: z.object({ action: z.enum(['read', 'save', 'steps', 'done', 'unable', 'clear', 'delete']), name: z.string().max(60).optional(), day: z.string().max(20).optional(), item: z.string().max(120).optional(), note: z.string().max(200).optional(), days: z.array(z.string().max(80)).max(7).optional(), plan: z.string().max(80).optional(), steps: z.array(z.string().max(120)).max(30).optional() }),
+      execute: async (a) => d.checks(a),
+    },
+    {
       name: 'calendar', description: "Their calendar. read: events between from and to (local YYYY-MM-DD, default the next 7 days). add: title, start (local YYYY-MM-DDTHH:mm, or YYYY-MM-DD for all day), end?, place?, kind? (school or life: they're kept apart). remove: id. add and remove change only Jarvis' own calendar, never Google's or the school's: say so if it matters.",
       parameters: z.object({ action: z.enum(['read', 'add', 'remove']), from: z.string().optional(), to: z.string().optional(), title: z.string().max(200).optional(), start: z.string().optional(), end: z.string().optional(), place: z.string().max(160).optional(), id: z.string().optional(), kind: z.enum(['school', 'life']).optional() }),
       execute: async (a) => d.calendar(a),
@@ -110,7 +115,7 @@ export function createJarvisTools(d) {
     },
     {
       name: 'dashboard', description: "Open or close the full-screen dashboard, on a tab if given. element: a symbol or name to show in 3D on elements (or a compound there). world: live satellite globe, flown to place, with layers on.",
-      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'phone', 'screens', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
+      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'checks', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'phone', 'screens', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
       execute: async (a) => d.dashboard(a),
     },
   ];

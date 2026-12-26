@@ -62,7 +62,7 @@ export function createTailscale({ exe = TAILSCALE, exists = fs.existsSync, eleva
 const cookie = (req) => /(?:^|;\s*)jarvis_phone=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1] ?? null;
 const FILES = { '/rec.js': ['rec.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/app.js': ['app.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'], '/app.webmanifest': ['app.webmanifest', 'application/manifest+json'] };
 /** said(text): run it. hear(wavFile) → words. answer(id, text): a question's answer. stop(). today(): what the Today page shows. */
-export function createPhone({ file, dir, said, hear, answer, stop, today, tell = () => {}, log = () => {}, port = PORT, now = Date.now, page = path.join(path.dirname(fileURLToPath(import.meta.url)), 'phone') }) {
+export function createPhone({ file, dir, said, hear, answer, stop, today, check = async () => {}, tell = () => {}, log = () => {}, port = PORT, now = Date.now, page = path.join(path.dirname(fileURLToPath(import.meta.url)), 'phone') }) {
   let server = null, db = null, code = null, error = null, beat = null, seq = 0, past = [], hearing = false; const live = new Set();
   const say = (res, status, body = null) => { res.statusCode = status; if (body) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); } else res.end(); };
   const push = (l, m) => l.res.write(`id: ${m.n}\ndata: ${JSON.stringify(m)}\n\n`);
@@ -103,6 +103,7 @@ export function createPhone({ file, dir, said, hear, answer, stop, today, tell =
     let m; try { m = JSON.parse((await body(req, 10_000)).toString('utf8') || '{}'); } catch { return say(res, 400); }
     if (p === '/ask') { const t = String(m.text ?? '').trim().slice(0, 2000); if (!t) return say(res, 400); say(res, 200, { ok: true }); said(t); return; }
     if (p === '/answer') { answer(String(m.id ?? ''), m.text == null ? null : String(m.text).slice(0, 2000)); return say(res, 200, { ok: true }); }
+    if (p === '/check') { try { await check({ id: String(m.id ?? ''), day: String(m.day ?? ''), step: m.step ? String(m.step) : null, state: m.state ?? null }); return say(res, 200, today()); } catch (e) { return say(res, 400, { why: String(e?.message ?? e).slice(0, 200) }); } }
     if (p === '/stop') { stop(); return say(res, 200, { ok: true }); }
     if (p === '/sound') { sound = m.on !== false; return say(res, 200, { ok: true }); }
     return say(res, 404);

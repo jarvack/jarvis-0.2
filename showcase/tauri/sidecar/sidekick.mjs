@@ -81,6 +81,7 @@ import { z } from 'zod';
 import { quickCommand, quickLine } from './quick.mjs';
 import * as routines from './routines.mjs';
 import * as named from './lists.mjs';
+import { createChecks, dayDate, meant, sayDay, whichDay } from './checks.mjs';
 import { createCalendar } from './calendar.mjs';
 import { createSchool, needText } from './school.mjs';
 import { cleanLink, findSaved, musicLine, playButton, saveMusic, songText, spotifyLink } from './music.mjs';
@@ -2444,10 +2445,11 @@ setTimeout(refreshAll, 6000).unref?.();
 setInterval(refreshAll, 10 * 60_000).unref?.();
 
 const briefDue = (byVoice) => !!config.morningBrief && byVoice && config.briefDay !== briefDay();
+const checks = createChecks();
 // What the briefing uses, waited for 6 s at most: what isn't in by then is left out.
 async function gatherBrief() {
   await Promise.race([refreshAll(), new Promise((r) => setTimeout(r, 6000))]);
-  return briefFacts({ weather: weather ? weatherLine(weather, config.place.name) : '', events: calendar.today().sort((a, b) => Number(a.kind === 'school') - Number(b.kind === 'school') || a.start - b.start), mail: mail.top(4), mailOn: config.mails.length > 0, school: school.brief() });
+  return briefFacts({ weather: weather ? weatherLine(weather, config.place.name) : '', events: calendar.today().sort((a, b) => Number(a.kind === 'school') - Number(b.kind === 'school') || a.start - b.start), mail: mail.top(4), mailOn: config.mails.length > 0, school: school.brief(), checks: checks.brief() });
 }
 
 // Said out loud (when replies are) and shown, with no AI in between.
@@ -2490,6 +2492,13 @@ async function quick(text, byVoice = false) {
     interruptQuietly('lights'); speech.stop(); activity.asked(text); let line, bad = false;
     try { const r = await lights.turn(q.on, q.name, q.level); line = `${r.all ? 'Lights' : r.names.join(' and ')} ${r.on ? 'on' : 'off'}${q.level ? ` at ${q.level}` : ''}.${r.missed.length ? ` ${r.missed.join(' and ')} didn’t answer.` : ''}`; } catch (e) { bad = true; line = String(e?.message ?? e).slice(0, 200); }
     logLine('quick', { lights: !bad }); noteQuick(line); quickSay(line, bad ? 'concerned' : 'happy'); listenOn(line); return true;
+  }
+  if (q.do === 'checks') {
+    const c = meant(checks, q.what); if (!c) return false; // not one of theirs: the AI gets it
+    interruptQuietly('checks'); speech.stop(); activity.asked(text); const key = whichDay(q.day);
+    if (q.act === 'mark') { await checks.mark(c.id, key, { state: 'done' }); dashState(); }
+    const d = checks.view(3).find((x) => x.id === c.id).weeks.flat().find((x) => x.key === key), line = q.act === 'mark' ? `${c.name} is ticked off${q.day === 'today' ? '' : ` for ${q.day}`}.` : d ? sayDay(d, q.day) : `Nothing planned for ${q.day}.`;
+    logLine('quick', { checks: q.act }); noteQuick(line); quickSay(line, 'happy'); listenOn(line); return true;
   }
   if (q.do === 'protect') { interruptQuietly('protect'); speech.stop(); activity.asked(text); await quickProtect(q.what); return true; }
   if (q.do === 'callme') { interruptQuietly('callme'); speech.stop(); activity.asked(text); config.callMe = cleanCalls([q.name, ...calls(config)]); saveConfig(); agentStale = true; dashState(); const line = `Very good. I’ll call you ${q.name}.`; noteQuick(`now also calls them ${q.name}`); quickSay(line); listenOn(line); return true; }
@@ -2689,7 +2698,7 @@ function fromPhone(text) {
   const turn = { open: true }; logLine('phone', { asked: text.length });
   asker.run(turn, async () => { try { if (!(await quick(text))) await enqueue(text, { interrupt: true }); } catch (e) { phone.send({ t: 'done', error: String(e?.message ?? e).slice(0, 300) }); } finally { phone.send({ t: 'done' }); turn.open = false; } });
 }
-const phone = createPhone({ file: path.join(DATA_DIR, 'phones.db'), dir: DATA_DIR, said: fromPhone, hear: hearFile, stop: () => { onMenu('stop'); }, today: () => { const s = shareable(); return { calendar: s.calendar, lists: s.lists, weather: s.weather }; }, tell: () => dashState(), log: (k, d) => logLine(k, d), answer: (id, text) => { pending.get(id)?.(text); pending.delete(id); } });
+const phone = createPhone({ file: path.join(DATA_DIR, 'phones.db'), dir: DATA_DIR, said: fromPhone, hear: hearFile, stop: () => { onMenu('stop'); }, today: () => { const s = shareable(); return { calendar: s.calendar, lists: s.lists, weather: s.weather, checks: checks.today() }; }, check: async (m) => { if (!dayDate(m.day)) throw new Error('Which day?'); if (m.step) await checks.step(String(m.id), m.day, String(m.step)); else await checks.mark(String(m.id), m.day, { state: m.state }); dashState(); }, tell: () => dashState(), log: (k, d) => logLine(k, d), answer: (id, text) => { pending.get(id)?.(text); pending.delete(id); } });
 const elevate = (exe, args) => powershell("Start-Process -FilePath $env:JARVIS_EXE -ArgumentList $env:JARVIS_ARGS -Verb RunAs -Wait -WindowStyle Hidden", { JARVIS_EXE: exe, JARVIS_ARGS: args.join(' ') }).catch(() => {});
 const tailscale = createTailscale({ elevate, openUrl });
 const lookTail = () => (WIN ? tailscale.look().then((t) => { tailnet = t; dashState(); }) : null);
@@ -2820,6 +2829,14 @@ function jarvisTools() {
       let l; for (const i of items) ({ list: l } = await named.changeItem(list, i, action)); dashState();
       return l ? named.listText(l) : 'Which items?';
     },
+    checks: async (a) => {
+      if (a.action === 'read') return checks.text(a.name);
+      if (a.action === 'save') { const c = await checks.save({ name: a.name, days: a.days }); dashState(); return `Saved. ${checks.text(c.id)}`; }
+      if (a.action === 'steps') { const c = await checks.setSteps(a.name, a.plan, a.steps); dashState(); return `Saved. ${checks.text(c.id)}`; }
+      if (a.action === 'delete') { if (!a.name) throw new Error('Which one?'); const c = await checks.drop(a.name); dashState(); return `Deleted ${c.name}.`; }
+      const key = whichDay(a.day); if (a.item) await checks.step(a.name, key, a.item, a.action === 'done'); else await checks.mark(a.name, key, { state: a.action === 'clear' ? null : a.action, note: a.note });
+      dashState(); return checks.text(a.name);
+    },
     calendar: async (a) => {
       if (a.action === 'add') { const s = localDay(a.start); if (!s) throw new Error('start must be local YYYY-MM-DDTHH:mm or YYYY-MM-DD.'); const e = await calendar.add({ title: a.title, start: s.ms, end: localDay(a.end)?.ms, allDay: s.allDay, place: a.place, kind: a.kind }); return `Added to Jarvis' calendar: ${eventText({ ...e, source: 'Jarvis' })}`; }
       if (a.action === 'remove') { const e = await calendar.remove(String(a.id)); return e ? `Removed ${e.title}.` : "That isn't one of Jarvis' own events, so it can't be removed from here."; }
@@ -2898,7 +2915,7 @@ function dashState() {
     const t = usage.today();
     dash({ kind: 'state', state: {
       user: userName, version: VERSION, model: getModel(config.model)?.name ?? null, signedIn: !!config.model, voiceReady: VOICE_OK && !!config.voice && voiceReady(), spoken: VOICE_ON(), windows: WIN,
-      today: L.today.map(row), later: L.later.map(row), lists: named.allLists(), routines: routines.listRoutines().map((r) => ({ ...r, text: r.steps.map(routines.stepText) })),
+      today: L.today.map(row), later: L.later.map(row), lists: named.allLists(), checks: checks.view(), routines: routines.listRoutines().map((r) => ({ ...r, text: r.steps.map(routines.stepText) })),
       events: calendar.view(), feeds: calendar.feeds(), mail: { on: config.mails.length > 0, boxes: mail.boxes(), cleared: mail.hidden(), ...mail.state(), items: mail.items().slice(0, 120).map(({ address, ...m }) => ({ ...m, snippet: m.snippet.slice(0, 220) })) },
       places: config.places.map((p) => ({ ...p, weather: elsewhere.get(placeKey(p)) ?? null })), lights: { ...lights.state(), account: kasaOn }, voiceId: { ...voiceId, on: !!config.voiceId }, pc: pcNow, arriveRoutine: config.arriveRoutine, watch: config.watch, guard: guard.state(), screens: screensNow(), phone: phoneNow(), callMe: calls(config), wakeNames: wakeNames(config),
       place: config.place, weather, weatherError, school: school.state(), world: world.state(), music: config.music ?? [], mode, modes: Object.entries(MODES).map(([id, m]) => ({ id, name: m.name, about: m.about, routine: config.modeRoutines?.[id] ?? '' })), focus: focusBlock ? { until: focusBlock.until } : null,
@@ -2939,6 +2956,11 @@ async function onDash(m) {
     case 'remind': { const due = m.due ? localDay(m.due)?.ms ?? null : null; const t = str(m.text, 200); if (t.length > 1) { await addCommitment(t, due, due ? 'reminder' : 'commitment'); menu(); scheduleReminders(); syncSoon(); } break; }
     case 'toggle': await toggleItem(id); break;
     case 'drop': await updateCommitment(id, { status: 'dropped' }); menu(); scheduleReminders(); break;
+    case 'checks_save': { const c = await checks.save({ id: m.id ? id : null, name: str(m.name, 60), days: Array.isArray(m.days) ? m.days : [] }); dash({ kind: 'checks_saved', id: c.id }); break; }
+    case 'checks_drop': await checks.drop(id); break;
+    case 'checks_mark': await checks.mark(id, String(m.day), { state: m.state, note: m.note }); break;
+    case 'checks_step': await checks.step(id, String(m.day), String(m.step)); break;
+    case 'checks_steps': await checks.setSteps(id, str(m.plan, 80), Array.isArray(m.steps) ? m.steps : []); break;
     case 'list_new': await named.createList(str(m.name, 60)); break;
     case 'list_add': await named.addItems(id, [str(m.text, 200)]); break;
     case 'list_item': await named.changeItem(id, String(m.item), m.remove ? 'remove' : 'toggle'); break;
