@@ -44,6 +44,7 @@ export function newsView({ h, fill, press, sure, toggle, tell, toast, ago, getSt
     for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === page));
     meta.textContent = N.busy ? 'Checking every source…' : N.at ? `Checked ${ago(N.at)}` : ''; root.classList.toggle('solo', page === 'sources'); rail.hidden = page === 'sources'; chips.hidden = page === 'sources';
     const mine = Object.keys(N.follows), has = (t) => N.stories.some((s) => s.topics.includes(t)); if (topic && topic !== 'local' && !mine.includes(topic)) topic = '';
+    if (!picked && page !== 'sources') picked = N.stories.find((s) => (page !== 'blind' || s.balance.blind) && (!topic || s.topics.includes(topic)))?.id ?? null; // never an empty side
     const k = JSON.stringify([page, topic, picked, N.busy && !N.at, N.error, mine, N.stories.map((s) => [s.id, s.size, s.read])]);
     if (k !== key) {
       key = k;

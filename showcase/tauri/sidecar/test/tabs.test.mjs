@@ -1,0 +1,41 @@
+// The browser in the dashboard: its tabs and groups, what's typed in the address box, what's kept, and saying it out loud.
+import assert from 'node:assert/strict';
+import { address, book, host, site } from '../../../dashboard/tabs.js';
+import { quickCommand } from '../quick.mjs';
+
+// Addresses: the web as typed, home ones without https, everything else a search. Nothing that isn't the web gets through.
+for (const [typed, want] of [['example.com', 'https://example.com/'], ['https://a.co/x?y=1', 'https://a.co/x?y=1'], ['192.168.1.1', 'http://192.168.1.1/'], ['localhost:3000/a', 'http://localhost:3000/a'], ['docs.google.com/document/u/0', 'https://docs.google.com/document/u/0'], ['  ', null]]) assert.equal(address(typed), want, typed);
+for (const typed of ['how do magnets work', 'javascript:alert(1)', 'file:///c:/x', 'what is 2.5', 'ms-settings:about', 'data:text/html,hi', 'e.g. this', 'C:\\x']) assert.match(address(typed), /^https:\/\/www\.google\.com\/search\?q=/, typed);
+assert.match(address('a&b=c', 'duck'), /^https:\/\/duckduckgo\.com\/\?q=a%26b%3Dc$/);
+assert.equal(site('https://docs.google.com/a'), 'google.com'); assert.equal(site('https://news.bbc.co.uk'), 'bbc.co.uk'); assert.equal(site('http://192.168.1.1'), '192.168.1.1'); assert.equal(host('nope'), '');
+
+const B = book(), names = (l) => l.map((t) => host(t.url));
+const [a, b, c, d] = ['https://a.com', 'https://docs.x.com/1', 'https://mail.x.com/2', 'https://d.com'].map((u) => B.add(u));
+// Tidying: two of the same site make a group, one doesn't; a third later joins it.
+assert.equal(B.tidy(), 2); assert.equal(B.groups.length, 1); assert.equal(B.groups[0].name, 'X'); assert.deepEqual(names(B.order()), ['docs.x.com', 'mail.x.com', 'a.com', 'd.com']);
+const e = B.add('https://x.com/3'); assert.equal(B.tidy(), 1); assert.equal(e.group, B.groups[0].id); assert.equal(B.tidy(), 0);
+// Moving in and out, before another, several at once; an emptied group stays where it is.
+const g = B.makeGroup([a.id, d.id], ' School '); assert.equal(g.name, 'School'); assert.notEqual(g.hue, B.groups[0].hue);
+B.move(d.id, g.id, a.id); assert.deepEqual(B.inGroup(g.id).map((t) => t.id), [d.id, a.id]); B.move([a.id, d.id]); assert.equal(B.inGroup(g.id).length, 0); assert.ok(B.group(g.id));
+B.move([a.id], g.id, a.id); assert.equal(a.group, null, 'before itself does nothing');
+B.moveGroup(g.id, B.groups[0].id); assert.equal(B.groups[0].id, g.id); B.moveGroup(g.id); assert.equal(B.groups.at(-1).id, g.id);
+// Closing goes to the neighbour, the same group's first, and can be undone into its group.
+B.at = c.id; B.close(c.id); assert.equal(B.tab(B.at).group, b.group); const back = B.reopen(); assert.equal(back.url, c.url); assert.equal(back.group, b.group); assert.equal(B.at, back.id);
+const was = B.tabs.length, x = B.groups.find((y) => y.name === 'X').id; assert.equal(B.closeGroup(x).length, 3); assert.equal(B.tabs.length, was - 3); assert.equal(B.reopen().group, null, 'its group is gone, so it comes back loose');
+B.step(1); assert.ok(B.tab(B.at)); while (B.tabs.length) B.close(B.tabs[0].id); assert.equal(B.at, null); B.step(1);
+// Being asked for 300 tabs stops at 200.
+{ const m = book(); for (let i = 0; i < 300; i++) m.add(`https://a.com/${i}`); assert.equal(m.tabs.length, 200); assert.equal(m.add('https://b.com'), null); }
+// What it suggests: open tabs first, then places been to; searches aren't kept.
+{ const m = book(); m.add('https://lens.example/rf'); m.tabs[0].title = 'RF lenses'; m.add(); m.visit('https://shop.example/lens', 'Lens shop'); m.visit('https://www.google.com/search?q=lens', 'lens'); const l = m.guess('lens'); assert.equal(l[0].tab, m.tabs[0].id); assert.deepEqual(l.slice(1).map((y) => y.url), ['https://shop.example/lens']); assert.deepEqual(m.guess('zzz'), []); }
+// Kept and read back, with anything odd left out.
+{ const m = book(); const t = m.add('https://a.com'); m.makeGroup([t.id], 'One'); m.keepSite('https://a.com', 'A', ''); const r = book(JSON.parse(JSON.stringify(m.save()))); assert.deepEqual(r.save(), m.save()); assert.equal(m.keepSite('https://a.com'), false); assert.equal(m.sites.length, 0); }
+{ const r = book({ tabs: [{ id: 't1', url: 'javascript:alert(1)', group: 'gone' }, { id: '../x', url: 'https://a.com' }, null, { id: 't1', url: 'https://b.com' }], groups: [{ id: 'g1', name: 7, hue: 'url(x)' }], sites: [{ url: 'file:///x' }], at: 'nope', engine: 'evil' }); assert.equal(r.tabs.length, 1); assert.equal(r.tabs[0].url, ''); assert.equal(r.tabs[0].group, null); assert.equal(r.groups[0].name, 'Group'); assert.match(r.groups[0].hue, /^#/); assert.equal(r.sites.length, 0); assert.equal(r.at, 't1'); assert.equal(r.engine, 'google'); }
+for (const junk of ['x', 7, [], { tabs: 'no' }]) assert.equal(book(junk).tabs.length, 0);
+
+// Said out loud.
+const go = (element) => ({ do: 'dashboard', on: true, tab: 'browser', element });
+assert.deepEqual(quickCommand('Open the browser'), { do: 'dashboard', on: true, tab: 'browser' });
+assert.deepEqual(quickCommand('Jarvis, search for Canon R7 lenses in my browser.'), go('Canon R7 lenses')); assert.deepEqual(quickCommand('open YouTube in the browser'), go('youtube.com')); assert.deepEqual(quickCommand('open example.org in my browser please'), go('example.org'));
+assert.notEqual(quickCommand('open youtube')?.tab, 'browser');
+assert.deepEqual(quickCommand('explain this page'), { do: 'point' }); assert.notEqual(quickCommand('explain this page', { browsing: true })?.do, 'point'); assert.deepEqual(quickCommand('explain this button', { browsing: true }), { do: 'point' });
+console.log('tabs: ok');

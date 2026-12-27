@@ -33,6 +33,12 @@ javascriptcore-rs = "=1.1.2"
 x11rb = "=0.14.0"
 zbus = "=5.19.0"
 
+# Windows: what a browser tab says about itself (address, sound, full screen), straight from WebView2. Both are already in
+# Cargo.lock through Tauri.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.39.1"
+windows-core = "=0.62.2"
+
 [profile.release]
 lto = true
 codegen-units = 1

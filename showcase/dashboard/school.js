@@ -13,7 +13,7 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
   /** Its percentage over time, on a fixed scale so two classes compare fairly. */
   function spark(hist) {
     if (hist.length < 2) return h('span.spark');
-    const v = hist.map((x) => x[1]), lo = Math.min(60, ...v), hi = Math.max(100, ...v), W = 120, H = 30, x = (i) => (i / (v.length - 1)) * (W - 6) + 3, y = (n) => H - 3 - ((n - lo) / (hi - lo)) * (H - 6);
+    const v = hist.map((x) => x[1]), lo = Math.min(60, ...v), hi = Math.max(100, ...v), W = 240, H = 40, x = (i) => (i / (v.length - 1)) * (W - 6) + 3, y = (n) => H - 3 - ((n - lo) / (hi - lo)) * (H - 6);
     const s = h('span.spark', { title: `${hist[0][0]}: ${v[0]}%, now ${v.at(-1)}%` });
     s.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="From ${Number(v[0])} to ${Number(v.at(-1))} percent"><polyline points="${v.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(v.length - 1).toFixed(1)}" cy="${y(v.at(-1)).toFixed(1)}" r="3" fill="currentColor"/></svg>`;
     return s;
@@ -24,8 +24,13 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
   function grades(s) {
     const sc = s.school;
     if (!sc.courses.length) return [h('div.hello', h('div.crest', { innerHTML: markSVG() }), h('h2', 'Your classes, watched over'), h('p', 'Sign in to Grade Melon and your grades show up here. I’ll tell you when something is posted, work out what you need on the next test, and pick what’s most worth redoing.'), sc.error ? h('p.err', sc.error) : null, h('div.row', press('Set it up', () => { page = 'setup'; update(getState()); }, 'solid'), press('Type a class in', () => { page = 'setup'; edit(null); }, 'quiet')))];
-    return [sc.error ? h('p.err', sc.error) : null, h('div.classes', sc.courses.map(classRow)),
+    return [sc.error ? h('p.err', sc.error) : null, h('div.classes', sc.courses.map(classRow)), soon(sc),
       h('div.row.wrap', press('Where should I put my effort?', () => tell('ask', { text: 'Look at all my grades and what is due, then tell me the two or three things most worth doing this week and why.' }), 'solid'), press('Add a class', () => { page = 'setup'; edit(null); }, 'quiet'))];
+  }
+  /** Under the classes: what's late and what's due next, so the first page answers "what do I do now". */
+  function soon(sc) {
+    if (!sc.canvas) return null; const now = Date.now(), l = sc.work.filter((w) => !w.done && (w.missing || w.due >= now || w.due != null)).sort((a, b) => Number(!!b.missing) - Number(!!a.missing) || (a.due ?? 9e15) - (b.due ?? 9e15)).slice(0, 6);
+    return h('section.due-next', h('div.head', h('h2', 'Due next'), press('All homework', () => { page = 'work'; update(getState()); }, 'quiet')), l.length ? h('div.due-grid', l.map((w) => { const late = w.missing || w.due < now, days = w.due ? Math.round((new Date(w.due).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5) : null; return h(`div.due${late ? '.late' : ''}`, h('button.tick', { 'aria-label': `Clear ${w.name}`, title: 'Clear it from here', onclick: () => clear(w) }), h('div.what', h('b', w.name), h('small', w.course)), h('span.t', late ? 'Late' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days < 7 ? new Date(w.due).toLocaleDateString([], { weekday: 'long' }) : new Date(w.due).toLocaleDateString([], { month: 'short', day: 'numeric' }))); })) : h('p.empty', 'Nothing due.'));
   }
   let showCleared = false; const clear = (w) => { tell('work_hide', { id: w.id }); toast(`Cleared ${w.name}. It’s under Cleared if you want it back.`); };
   function work(s) {

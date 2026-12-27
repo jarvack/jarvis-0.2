@@ -12,6 +12,7 @@ mod sidecar;
 mod snapshot;
 mod tap;
 mod grades;
+mod web;
 mod voice;
 
 use std::fs::OpenOptions;
@@ -156,7 +157,7 @@ fn to_panel(app: &AppHandle, msg: &Value) {
 }
 
 /// The dashboard window (dashboard/index.html), when it's open.
-const DASH_LABEL: &str = "dashboard";
+pub(crate) const DASH_LABEL: &str = "dashboard";
 
 fn to_dash(app: &AppHandle, msg: &Value) {
     if let Some(w) = app.get_webview_window(DASH_LABEL) {
@@ -188,12 +189,17 @@ fn open_dash(app: &AppHandle, full: bool) {
         Ok(w) => {
             let app2 = app.clone();
             w.on_window_event(move |e| {
+                // The browser's pages live inside this window: they go first.
+                if let tauri::WindowEvent::CloseRequested { .. } = e {
+                    web::close_all(&app2);
+                }
                 if let tauri::WindowEvent::Destroyed = e {
                     to_voice(&app2, &json!({ "cmd": "meter", "on": false }));
                     to_sidecar(&app2, &json!({ "type": "dash_closed" }));
                 }
             });
             activate_window(app, DASH_LABEL);
+            web::check(app);
         }
         Err(e) => eprintln!("dashboard failed to open: {e}"),
     }
@@ -2240,6 +2246,8 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         // The window the user signs in to their gradebook in (grades.rs).
         Some("grades_open") => grades::open(app, msg.get("url").and_then(Value::as_str).unwrap_or(""), msg.get("show").and_then(Value::as_bool) != Some(false)),
         Some("grades_close") => grades::close(app),
+        // The page open in the browser, when the user asks about it (web.rs).
+        Some("web_read") => web::read(app),
         // The live mic level in the panel and the dashboard.
         Some("meter") => to_voice(app, &json!({ "cmd": "meter", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
         // Esc while it's listening: drop the take.
@@ -2339,7 +2347,7 @@ fn main() {
         .manage(TalkChord(Mutex::new(vec!["control".into(), "option".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_scale, esc_watch, relaunch, focus_guide, guide_aside, drag_window, dash_window])
+        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, panel_scale, esc_watch, relaunch, focus_guide, guide_aside, drag_window, dash_window, web::web])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),

@@ -46,18 +46,28 @@ function apps(text) {
 }
 
 // Its own tabs, by what people call them.
-export const TABS = { home: 'home', main: 'home', calendar: 'calendar', schedule: 'calendar', lists: 'lists', list: 'lists', checks: 'checks', 'weekly checks': 'checks', workouts: 'checks', 'gym chart': 'checks', reminders: 'lists', 'to do list': 'lists', screens: 'screens', phone: 'phone', 'phone settings': 'phone', protection: 'protection', security: 'protection', antivirus: 'protection', email: 'mail', emails: 'mail', mail: 'mail', inbox: 'mail', routines: 'routines', routine: 'routines', globe: 'globe', earth: 'globe', world: 'globe', 'solar system': 'solar', planets: 'solar', space: 'solar', elements: 'elements', 'periodic table': 'elements', element: 'elements', compounds: 'elements', molecules: 'elements', map: 'map', 'town map': 'map', "god's eye view": 'world', "god's eye": 'world', 'gods eye view': 'world', 'gods eye': 'world', 'world view': 'world', satellite: 'world',
+export const TABS = { home: 'home', main: 'home', browser: 'browser', 'jarvis browser': 'browser', 'web browser': 'browser', calendar: 'calendar', schedule: 'calendar', lists: 'lists', list: 'lists', checks: 'checks', 'weekly checks': 'checks', workouts: 'checks', 'gym chart': 'checks', reminders: 'lists', 'to do list': 'lists', screens: 'screens', phone: 'phone', 'phone settings': 'phone', protection: 'protection', security: 'protection', antivirus: 'protection', email: 'mail', emails: 'mail', mail: 'mail', inbox: 'mail', routines: 'routines', routine: 'routines', globe: 'globe', earth: 'globe', world: 'globe', 'solar system': 'solar', planets: 'solar', space: 'solar', elements: 'elements', 'periodic table': 'elements', element: 'elements', compounds: 'elements', molecules: 'elements', map: 'map', 'town map': 'map', "god's eye view": 'world', "god's eye": 'world', 'gods eye view': 'world', 'gods eye': 'world', 'world view': 'world', satellite: 'world',
   printer: 'printer', '3d printer': 'printer', '3d printing': 'printer', '3d models': 'printer', filament: 'printer',
   school: 'school', grades: 'school', grade: 'school', 'report card': 'school', classes: 'school', homework: 'school', assignments: 'school', canvas: 'school', 'to do': 'lists', costs: 'costs', news: 'news', headlines: 'news', 'the news': 'news', edit: 'edit', editor: 'edit', 'photo editor': 'edit', 'video editor': 'edit', watch: 'watch', movies: 'watch', movie: 'watch', shows: 'watch', cost: 'costs', spending: 'costs', settings: 'settings' };
 
 // "Explain this": what the mouse is on. "That" is left out: it's usually the last thing talked about.
 const POINTED = /^(?:(?:explain|describe|define|translate|summari[sz]e|solve|check) this(?: (?:thing|button|part|word|sentence|paragraph|question|problem|equation|error|message|picture|image|graph|chart|setting|icon|page|here|to me|for me|in simple terms|simply)){0,2}|what(?:'s| is) this(?: (?:thing|button|word|error|icon|setting|symbol|graph|here))?(?: (?:here|do|for|mean))?|what does this(?: (?:button|word|error|icon|setting|symbol|sentence|thing))? (?:do|mean|say)|(?:read|help me with) this(?: (?:to me|out loud|question|problem|one))?|what am i (?:pointing at|looking at|hovering over)|what(?:'s| is) under (?:my|the) (?:mouse|cursor|pointer))$/;
 
+/** "Search for camera lenses in my browser", "open youtube in the browser" → the Browser tab, there. Only when he names it. */
+function browse(text, t) {
+  const m = /^(open|go to|pull up|bring up|search(?: up| for)?|look up|google|find) (.+?) (?:in|on|with|using) (?:the |my |your |jarvis(?:'s)? )*browser$/.exec(t); if (!m) return null;
+  let what = m[2]; const i = String(text).toLowerCase().indexOf(what); if (i >= 0) what = String(text).slice(i, i + what.length);
+  const site = /^(?:open|go to|pull up|bring up)$/.test(m[1]) && /^[a-z\d-]+(?: [a-z\d-]+)?$/i.test(what) && what.length < 24;
+  return { do: 'dashboard', on: true, tab: 'browser', element: site ? `${what.replace(/\s+/g, '').toLowerCase()}.com` : what };
+}
+
 /** What was said → { do: 'window', action, apps } | { do: 'dashboard', … } | { do: 'stop' } | { do: 'brief' }, or null. */
-export function quickCommand(text, { sarcasm } = {}) {
+export function quickCommand(text, { sarcasm, browsing = false } = {}) {
   const t = plain(text);
   if (!t || t.length > 90) return null;
-  if (POINTED.test(t)) return { do: 'point' };
+  // With a page open in the browser, "this page" is that page, read by the AI (web_page), not what's under the mouse.
+  if (POINTED.test(t) && !(browsing && /\b(?:page|here|to me)\b/.test(t))) return { do: 'point' };
+  { const w = browse(text, t); if (w) return w; }
   if (/^(?:stop|stop talking|be quiet|quiet|shut up|hush|enough|that's enough|never ?mind|cancel|silence)$/.test(t)) return { do: 'stop' };
   if (/^(?:(?:give me|read me|do|what's) )?(?:my |the )?(?:morning |daily )?(?:briefing|brief)$|^brief me$|^catch me up$/.test(t)) return { do: 'brief' };
   if (/^(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all|all (?:the |my )?windows|every window)|hide everything|clear (?:the |my )?(?:screen|desktop))$/.test(t)) return { do: 'window', action: 'minimize_all', apps: [''] };

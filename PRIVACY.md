@@ -31,6 +31,11 @@ site and its server handle your school password; Jarvis never sees or keeps it, 
 **Canvas**, only if you link it, receives the token you typed. Both are only read and kept on your computer. The AI gets
 them only when you ask it something about school.
 
+**The browser** in the dashboard goes to the sites you open, like any browser, and to the search engine you pick for what you
+search. The small site pictures beside the tabs come from those sites too. It keeps its own sign-ins and history on your
+computer, apart from everything else of Jarvis', and "Clear everything it remembers" removes them. Jarvis doesn't look at what
+you browse: only when you ask him about the page that's open does its text go to your AI provider, once, with that question.
+
 **Your webcam** is off until you switch it on, and runs only while the dashboard is open. Noticing that someone sat down
 happens on your computer. A picture leaves it only when you ask Jarvis to look at something: that one goes to your AI
 provider with the question. No pictures are kept.
