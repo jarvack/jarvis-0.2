@@ -19,7 +19,7 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
     return s;
   }
   const classRow = (c) => h(`button.class.${tone(c.letter)}`, { 'aria-pressed': String(c.id === picked), onclick: () => { picked = c.id; update(getState()); } },
-    h('span.grade', c.letter ?? '–'), h('span.what', h('b', c.name), h('small', [c.teacher, c.next && c.pct != null ? `${c.next.gap} from ${/^[AEF]/.test(c.next.letter) ? 'an' : 'a'} ${c.next.letter}` : c.pct == null ? 'Nothing graded yet' : '', c.missing.length ? `${c.missing.length} missing` : ''].filter(Boolean).join(', '))), spark(c.history), h('span.pct', c.pct == null ? '' : `${c.pct}%`));
+    h('span.grade', c.letter ?? '–'), h('span.what', h('b', c.name), h('small', c.missing.length ? `${c.missing.length} missing` : c.pct == null ? 'Nothing graded yet' : c.next ? `${c.next.gap} from ${/^[AEF]/.test(c.next.letter) ? 'an' : 'a'} ${c.next.letter}` : '\u00a0')), h('span.pct', c.pct == null ? '' : `${c.pct}%`));
 
   function grades(s) {
     const sc = s.school;
@@ -69,7 +69,7 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
   const pts = h('input', { type: 'number', min: 1, max: 1000, value: 50, 'aria-label': 'Points it’s worth' }), kind = h('select', { 'aria-label': 'Category' }), aim = h('select', { 'aria-label': 'Grade to reach' }, LETTERS.map((l) => h('option', { value: l }, l))), got = h('input', { type: 'number', min: 0, max: 1000, placeholder: '43', 'aria-label': 'Score' }), needOut = h('p.answer', { role: 'status' }), ifOut = h('p.answer', { role: 'status' });
   const askNeed = () => { if (picked && Number(pts.value) > 0) tell('need', { id: picked, points: Number(pts.value), category: kind.value, target: aim.value }); }, askIf = () => { if (picked && got.value !== '' && Number(pts.value) > 0) tell('what_if', { id: picked, score: Number(got.value), points: Number(pts.value), category: kind.value }); else ifOut.textContent = ''; };
   for (const e of [pts, kind, aim, got]) e.addEventListener('input', () => { askNeed(); askIf(); });
-  const calc = h('div.panel', h('div.head', h('h2', 'What do I need?')), h('div.calc', field('Points it’s worth', pts), field('Counts as', kind), field('To reach', aim)), needOut, h('div.calc.two', field('What if I get', got), ifOut));
+  const calc = h('div.panel', h('div.head', h('h2', 'What do I need?')), h('div.calc', field('Worth', pts), field('Counts as', kind), field('To reach', aim)), needOut, h('div.calc.two', field('What if I get', got), ifOut));
   function detail(s) {
     const c = s.school.courses.find((x) => x.id === picked);
     if (!c) return fill(rail, h('p.empty', 'Pick a class.'));
@@ -77,7 +77,7 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
     const k = JSON.stringify(c); if (k === railKey && calc.isConnected) return; const first = !railKey.startsWith(`{"id":${JSON.stringify(c.id)}`); railKey = k;
     const cats = c.weighted ? c.groups.map((g) => g.name) : ['']; if (first || kind.options.length !== cats.length) { fill(kind, cats.map((n) => h('option', { value: n }, n || 'All work'))); aim.value = LETTERS.includes(c.target) ? c.target : c.next?.letter && LETTERS.includes(c.next.letter) ? c.next.letter : 'A'; got.value = ''; needOut.textContent = ifOut.textContent = ''; }
     fill(rail, h('div.panel', h('div.head', h('h2', c.name), h('span.num', [s.school.period, c.period ? `period ${c.period}` : ''].filter(Boolean).join(', '))), h(`div.big-grade.${tone(c.letter)}`, h('b', c.letter ?? '–'), h('span', c.pct == null ? 'Nothing graded' : `${c.pct}%`)),
-      c.groups.map((g) => h('div.cat', h('div.row', h('span.grow', g.name, c.weighted ? h('small', `${g.weight}%`) : null), h('span.num', g.pct == null ? 'nothing yet' : `${g.pct}%`)), h('div.track', h('i', { style: { width: `${Math.max(0, Math.min(100, g.pct ?? 0))}%` } })))),
+      h('p.hint', c.teacher ?? ''), c.history.length > 1 ? spark(c.history) : null, c.groups.map((g) => h('div.cat', h('div.row', h('span.grow', g.name, c.weighted ? h('small', `${g.weight}%`) : null), h('span.num', g.pct == null ? 'nothing yet' : `${g.pct}%`)), h('div.track', h('i', { style: { width: `${Math.max(0, Math.min(100, g.pct ?? 0))}%` } })))),
       c.off ? h('p.hint', `My sums make it ${c.est}%, so your school counts something I can’t see. Take the answers below as close, not exact.`) : null,
       h('div.row', press('Play with my scores', () => play(c))), c.manual ? h('div.row', press('Edit', () => { page = 'setup'; edit(c); }, 'quiet'), sure('Remove', () => { picked = null; tell('course_remove', { id: c.id }); })) : null),
     calc,

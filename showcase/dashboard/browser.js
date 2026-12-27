@@ -17,7 +17,7 @@ export function browserView({ h, fill, press, sure, toggle, tell, toast, invoke 
   let line = Promise.resolve(); const web = (what, more = {}) => (line = line.then(() => invoke('web', { m: { do: what, ...more } })).catch((e) => { toast(String(e?.message ?? e).slice(0, 160) || 'The browser didn’t answer.', true); return null; }));
 
   // ---------- the pieces ----------
-  const tabsBox = h('div.web-tabs', { role: 'tablist', 'aria-label': 'Open tabs' }), boardB = ib('board', 'See every tab at once', () => { board = !board; setting = false; menu = null; drawAll(); }), sortB = h('button.web-sort', { title: 'Looks at what your loose tabs are about and puts the ones that belong together in a group. Uses a tiny bit of Claude credit.', onclick: () => sortTabs() }, svg('sort'), h('span', 'Group for me')), downB = ib('down', 'Downloads', () => { menu = menu?.kind === 'downs' ? null : { kind: 'downs' }; drawRow(); }, 'has');
+  const tabsBox = h('div.web-tabs', { role: 'tablist', 'aria-label': 'Open tabs' }), boardB = ib('board', 'See every tab at once', () => { board = !board; setting = false; menu = null; drawAll(); }), sortB = h('button.web-sort', { title: 'Looks at what your loose tabs are about and puts the ones that belong together in a group. Uses a tiny bit of Claude credit.', onclick: () => sortTabs() }, svg('sort'), h('span', 'Group')), downB = ib('down', 'Downloads', () => { menu = menu?.kind === 'downs' ? null : { kind: 'downs' }; drawRow(); }, 'has');
   const strip = h('div.web-strip', boardB, tabsBox, ib('plus', 'New tab (Ctrl+T)', () => open()), h('span.grow'), sortB), row2 = h('div.web-row', { hidden: true });
   const back = ib('back', 'Back', () => on('back')), fwd = ib('forward', 'Forward', () => on('forward')), again = ib('reload', 'Reload', () => { const t = B.tab(B.at); if (!t?.url) return; inf(t.id).dead ? (inf(t.id).dead = false, drawAll()) : on(inf(t.id).busy ? 'stop' : 'reload'); });
   const box = h('input.web-address', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 4000, placeholder: 'Search or type an address', 'aria-label': 'Address' }), shown = h('div.web-shown', { 'aria-hidden': 'true', onmousedown: (e) => { e.preventDefault(); box.focus(); } }), safe = h('span.web-safe'), star = ib('star', 'Keep on the start page (Ctrl+D)', () => { const t = B.tab(B.at); if (!t?.url) return; toast(B.keepSite(t.url, t.title, t.icon) ? 'It’s on your start page.' : 'Taken off your start page.'); drawAll(); });
@@ -39,7 +39,8 @@ export function browserView({ h, fill, press, sure, toggle, tell, toast, invoke 
   // ---------- doing things ----------
   const on = (what) => B.at && web(what, { id: B.at });
   function visit(url) { if (!url) return; const t = B.tab(B.at) ?? B.add(); t.url = url; t.title = ''; t.icon = ''; const i = inf(t.id); i.dead = false; i.busy = true; board = setting = false; hush(); if (live.has(t.id)) web('open', { id: t.id, url }); drawAll(); web('focus', { id: t.id }); }
-  function open(url = '', o = {}) { menu = null; const at = B.tab(B.at), t = B.add(url, { group: at?.group, after: at?.id, ...o }); if (!t) return toast('That’s 200 tabs. Close a few first.', true); if (o.front !== false) board = setting = false; drawAll(); if (!url && here) box.focus(); return t; }
+  function open(url = '', o = {}) { menu = null; const at = B.tab(B.at), t = B.add(url, { group: at?.group, after: at?.id, ...o }); if (!t) return toast('That’s 200 tabs. Close a few first.', true); if (o.front !== false) board = setting = false; drawAll(); if (!url && here) typeHere(); return t; }
+  const typeHere = () => { const at = start.hidden ? box : big; at.focus(); at.select(); };
   function show(id) { if (!B.tab(id)) return; menu = null; board = setting = false; B.at = id; const g = B.group(B.tab(id).group); if (g) g.open = true; drawAll(); }
   function gone(ids) { for (const id of ids) { picked.delete(id); info.delete(id); if (live.delete(id)) web('close', { id }); } if (!B.tabs.length) B.add(); drawAll(); }
   function close(id) { if (menu?.id === id) menu = null; B.close(id); gone([id]); }
@@ -56,7 +57,7 @@ export function browserView({ h, fill, press, sure, toggle, tell, toast, invoke 
   }
   let sorts = [];
   function sorted(v) {
-    if (!sorting || v.n !== sorting) return; sorting = 0; sortB.disabled = false; sortB.lastChild.textContent = 'Group for me'; let plan = (v.groups ?? []).map((g) => ({ name: g.name, tabs: g.tabs.map((i) => sorts[i]) }));
+    if (!sorting || v.n !== sorting) return; sorting = 0; sortB.disabled = false; sortB.lastChild.textContent = 'Group'; let plan = (v.groups ?? []).map((g) => ({ name: g.name, tabs: g.tabs.map((i) => sorts[i]) }));
     if (v.why) { const by = new Map(); for (const id of sorts) { const t = B.tab(id); if (t && site(t.url)) by.set(site(t.url), [...(by.get(site(t.url)) ?? []), id]); } plan = [...by].map(([s, tabs]) => ({ name: siteName(`https://${s}`), tabs })); }
     const r = B.sort(plan); menu = { kind: 'sorted', text: `${v.why ? `${v.why}, so I went by site. ` : ''}${r.moved ? `Put ${r.moved} tab${r.moved === 1 ? '' : 's'} ${r.made ? `into ${r.made} new group${r.made === 1 ? '' : 's'}` : 'with the groups you had'}.` : 'Nothing that clearly belongs together.'}`, undo: r.moved ? r.undo : null }; drawAll();
   }
@@ -126,10 +127,10 @@ export function browserView({ h, fill, press, sure, toggle, tell, toast, invoke 
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 
   // ---------- the address and what it suggests ----------
-  const guesses = () => (document.activeElement === box ? B.guess(box.value) : []);
-  function drawHints() { const l = guesses(); sel = Math.min(sel, l.length - 1); hints.hidden = !l.length; fill(hints, l.map((x, i) => h('button', { role: 'option', 'aria-selected': String(i === sel), onmousedown: (e) => e.preventDefault(), onclick: () => (x.tab ? (hush(), show(x.tab)) : visit(x.url)) }, pic(x), h('span', x.title), h('small', x.tab ? 'Go to that tab' : x.url.replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 90))))); }
+  const guesses = () => { const at = document.activeElement; return at === box || at === big ? B.guess(at.value) : []; };
+  function drawHints() { const l = guesses(), at = document.activeElement === big ? bigHints : hints; sel = Math.min(sel, l.length - 1); at.hidden = !l.length; fill(at, l.map((x, i) => h('button', { role: 'option', 'aria-selected': String(i === sel), onmousedown: (e) => e.preventDefault(), onclick: () => (x.tab ? (hush(), show(x.tab)) : visit(x.url)) }, pic(x), h('span', x.title), h('small', x.tab ? 'Go to that tab' : x.url.replace(/^https?:\/\/(?:www\.)?/, '').slice(0, 90))))); }
   box.addEventListener('focus', () => { box.value = B.tab(B.at)?.url ?? ''; box.select(); }); box.addEventListener('input', () => { sel = -1; drawHints(); }); box.addEventListener('blur', () => { hints.hidden = true; drawBar(); });
-  box.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = guesses().length; if (n) { sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + n + 1) % (n + 1); if (sel === n) sel = -1; drawHints(); } } else if (e.key === 'Escape') { e.stopPropagation(); hush(); } });
+  const pick = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = guesses().length; if (n) { sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + n + 1) % (n + 1); if (sel === n) sel = -1; drawHints(); } } else if (e.key === 'Escape') { e.stopPropagation(); big.blur(); hush(); } }; box.addEventListener('keydown', pick);
   function drawBar() {
     const t = B.tab(B.at), i = t ? inf(t.id) : {}, at = document.activeElement === box, url = t?.url ?? ''; if (!at) box.value = ''; box.placeholder = url && !at ? '' : 'Search or type an address';
     shown.hidden = !url; if (url) { const u = new URL(url); fill(shown, h('b', u.host.replace(/^www\./, '')), h('span', `${decodeSoft(u.pathname === '/' ? '' : u.pathname)}${u.search}`.slice(0, 300))); }
@@ -140,14 +141,14 @@ export function browserView({ h, fill, press, sure, toggle, tell, toast, invoke 
 
   // ---------- the start page: your logo, one box to type in, your sites ----------
   const big = h('input', { type: 'text', autocomplete: 'off', maxLength: 2000, placeholder: 'Search or type an address', 'aria-label': 'Search' });
-  const startForm = h('form.web-big', { onsubmit: (e) => { e.preventDefault(); const u = address(big.value, B.engine); big.value = ''; visit(u); } }, svg('find'), big), startBody = h('div.web-home'); start.append(h('div.web-in', logo('web-word', wordSVG()), startForm, startBody)); let adding = false;
+  const bigHints = h('div.web-hints.under-big', { hidden: true, role: 'listbox', 'aria-label': 'Suggestions' }), startForm = h('form.web-big', { onsubmit: (e) => { e.preventDefault(); const x = sel >= 0 ? guesses()[sel] : null, u = x?.url ?? address(big.value, B.engine); big.value = ''; if (x?.tab) { hush(); show(x.tab); } else visit(u); } }, svg('find'), big), startBody = h('div.web-home'); start.append(h('div.web-in', logo('web-word', wordSVG()), startForm, bigHints, startBody)); big.addEventListener('input', () => { sel = -1; drawHints(); }); big.addEventListener('blur', () => { bigHints.hidden = true; sel = -1; }); big.addEventListener('keydown', pick); let adding = false;
   const short = (x) => (x.title || host(x.url)).split(/\s+[|\-–:·]\s+/)[0];
   /** A block with a face, sides and a shadow. It leans towards the mouse, and the light on it moves along. */
   function block(cls, face) { const el = h(`div.block.${cls}`, face); el.addEventListener('pointermove', (e) => { const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; for (const [k, v] of [['--x', `${x * 100}%`], ['--y', `${y * 100}%`], ['--rx', `${(0.5 - y) * 16}deg`], ['--ry', `${(x - 0.5) * 18}deg`]]) el.style.setProperty(k, v); }); el.addEventListener('pointerleave', () => { for (const k of ['--rx', '--ry']) el.style.removeProperty(k); }); return el; }
   /** A site's picture set into its block, with its own color glowing behind it. */
   const well = (x) => { const g = pic(x); g.classList.add('glow'); return h('span.well', g, pic(x)); };
   function drawStart() {
-    const t = B.tab(B.at), dead = t && inf(t.id).dead; boardBox.hidden = !board; setBox.hidden = !setting; if (board) drawBoard(); if (setting) drawSet(); start.hidden = board || setting || (!!t?.url && !dead); if (start.hidden) return; startForm.hidden = !!dead;
+    const t = B.tab(B.at), dead = t && inf(t.id).dead; boardBox.hidden = !board; setBox.hidden = !setting; if (board) drawBoard(); if (setting) drawSet(); start.hidden = board || setting || (!!t?.url && !dead); root.classList.toggle('home-page', !start.hidden && !dead); if (start.hidden) return; startForm.hidden = !!dead;
     if (dead) return fill(startBody, h('div', h('h2', 'This page stopped working'), h('p.lead', 'It ran out of memory or crashed. The rest of your tabs are fine.'), press('Load it again', () => { inf(t.id).dead = false; drawAll(); }, 'solid')));
     if (startBody.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const addIn = h('input', { type: 'text', placeholder: 'youtube.com', 'aria-label': 'Address to keep', maxLength: 500 }), groups = B.prefs.groups ? B.groups.filter((g) => B.inGroup(g.id).some((x) => x.url)) : [];
@@ -168,7 +169,7 @@ export function browserView({ h, fill, press, sure, toggle, tell, toast, invoke 
   function drawAll() { drawTabs(); drawBar(); drawStart(); keep(); settle(); }
 
   // ---------- keys and what the pages say ----------
-  function key(k) { ({ new: () => open(), close: () => close(B.at), reopen: () => { if (B.reopen()) drawAll(); }, address: () => { box.focus(); box.select(); }, pin: () => star.click(), next: () => { B.step(1); board = setting = false; drawAll(); }, previous: () => { B.step(-1); board = setting = false; drawAll(); }, full: () => setFill(!filled) })[k]?.(); }
+  function key(k) { ({ new: () => open(), close: () => close(B.at), reopen: () => { if (B.reopen()) drawAll(); }, address: typeHere, pin: () => star.click(), next: () => { B.step(1); board = setting = false; drawAll(); }, previous: () => { B.step(-1); board = setting = false; drawAll(); }, full: () => setFill(!filled) })[k]?.(); }
   addEventListener('keydown', (e) => { if (!here || e.altKey) return; if (e.key === 'Escape' && (board || setting || menu)) { e.stopImmediatePropagation(); board = setting = false; menu = null; drawAll(); return; } const k = e.key.toLowerCase(), n = e.key === 'F11' ? 'full' : !e.ctrlKey ? null : k === 't' ? (e.shiftKey ? 'reopen' : 'new') : k === 'w' ? 'close' : k === 'l' ? 'address' : k === 'd' ? 'pin' : k === 'tab' ? (e.shiftKey ? 'previous' : 'next') : k === 'r' ? 'reload' : null; if (!n) return; e.preventDefault(); e.stopImmediatePropagation(); n === 'reload' ? again.click() : key(n); }, true);
   function hear({ id, ev, v }) {
     if (ev === 'key') { if (here) key(v); return; } if (ev === 'sort') return sortTabs(); if (ev === 'sorted') return sorted(v); const t = B.tab(id); if (!t) return; const i = inf(id);

@@ -1,6 +1,27 @@
 {
   "updates": [
     {
+      "version": "0.15.0",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "kind": "improved",
+          "title": "Dark, rounded and glossy",
+          "text": "No more cut corners or flat boxes. Every tab has the new look, with a soft shine."
+        },
+        {
+          "kind": "improved",
+          "title": "Less on the screen",
+          "text": "Fewer boxes and more space. The everyday tabs stay up top, the rest are under More."
+        },
+        {
+          "kind": "improved",
+          "title": "A calmer browser",
+          "text": "One place to type on the start page, sites as plain icons, and lighter tabs."
+        }
+      ]
+    },
+    {
       "version": "0.14.0",
       "date": "2026-12-27",
       "items": [
@@ -1641,17 +1662,6 @@
           "kind": "improved",
           "title": "Errors in plain English",
           "text": "I rewrote the error messages so they make sense, with a short code if you need help."
-        }
-      ]
-    },
-    {
-      "version": "0.1.35",
-      "date": "2026-11-11",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Type to ask",
-          "text": "Tap ⌥⌘ (Ctrl+Shift on PC) and a text box pops up by your cursor. You can pick the keys."
         }
       ]
     }
