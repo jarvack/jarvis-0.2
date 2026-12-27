@@ -1,6 +1,37 @@
 {
   "updates": [
     {
+      "version": "0.13.0",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Saves your passwords",
+          "text": "The browser asks to save one, fills it in next time, and keeps you signed in longer."
+        },
+        {
+          "kind": "new",
+          "title": "Group for me",
+          "text": "One button looks at what your loose tabs are about and groups them. Undo if it’s off."
+        },
+        {
+          "kind": "new",
+          "title": "Things that repeat",
+          "text": "“I have church every Sunday at 9.” Remove one day, the rest, or all of them."
+        },
+        {
+          "kind": "improved",
+          "title": "The browser, redone",
+          "text": "Tabs on top in colored groups, a real start page, and every tab at once on one board."
+        },
+        {
+          "kind": "improved",
+          "title": "Jarvis beside the page",
+          "text": "Press the B: sum it up, explain it simply, or have him quiz you on it."
+        }
+      ]
+    },
+    {
       "version": "0.12.0",
       "date": "2026-12-27",
       "items": [
@@ -1611,27 +1642,6 @@
           "kind": "new",
           "title": "Quizzes and 3D models",
           "text": "It can quiz you, label photos and show moving parts in 3D, like an engine."
-        }
-      ]
-    },
-    {
-      "version": "0.1.34",
-      "date": "2026-11-11",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Save diagnostics",
-          "text": "Something broken? Hit Save diagnostics in About and send me the file."
-        },
-        {
-          "kind": "improved",
-          "title": "Clearer mic errors",
-          "text": "When the mic isn't working, Jarvis now says why and how to fix it."
-        },
-        {
-          "kind": "improved",
-          "title": "A tidier panel",
-          "text": "I split long lists into pages, put updates up top and added a Quit button."
         }
       ]
     }

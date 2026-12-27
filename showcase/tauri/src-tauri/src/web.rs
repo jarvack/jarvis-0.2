@@ -71,7 +71,7 @@ mod win {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{
         take_pwstr, AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler, FaviconChangedEventHandler, HistoryChangedEventHandler,
-        IsDocumentPlayingAudioChangedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
+        ClearBrowsingDataCompletedHandler, GetCookiesCompletedHandler, NavigationCompletedEventHandler, IsDocumentPlayingAudioChangedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
     };
     use windows_core::{Interface, BOOL, PWSTR};
 
@@ -146,7 +146,7 @@ mod win {
                 }
                 return Ok(Value::Null);
             }
-            "forget" => return forget(app),
+            "forget" => return forget(app, m["what"].as_str() == Some("passwords")),
             _ => {}
         }
         let id = tab_id(&m["id"]).ok_or("no such tab")?;
@@ -274,6 +274,12 @@ mod win {
     /// What the page tells about itself, and the browser keys, which would otherwise stay in the page.
     unsafe fn listen(app: &AppHandle, id: &str, c: &ICoreWebView2Controller) -> windows_core::Result<()> {
         let core = c.CoreWebView2()?;
+        // "Save password?" and filling it in again, as in any browser. Windows keeps them encrypted for this user; nothing of
+        // Jarvis' can read one back, and neither can he.
+        if let Ok(s) = core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
+            let _ = s.SetIsPasswordAutosaveEnabled(true);
+            let _ = s.SetIsGeneralAutofillEnabled(true);
+        }
         let mut t = 0;
         let me = || (app.clone(), id.to_owned());
 
@@ -307,6 +313,15 @@ mod win {
             &SourceChangedEventHandler::create(Box::new(move |v, _| {
                 if let Some(v) = v {
                     say(&a, &i, "url", json!(words(|p| v.Source(p))));
+                }
+                Ok(())
+            })),
+            &mut t,
+        )?;
+        core.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |v, _| {
+                if let Some(v) = v {
+                    let _ = stay(&v);
                 }
                 Ok(())
             })),
@@ -375,8 +390,38 @@ mod win {
         Ok(())
     }
 
+    /// Sign-ins that a site only keeps "until the browser closes" are kept for a month, as a browser does that reopens where
+    /// you left off. Only for the site just opened; the cookie itself stays as the site made it.
+    unsafe fn stay(core: &ICoreWebView2) -> windows_core::Result<()> {
+        let jar = core.cast::<ICoreWebView2_2>()?.CookieManager()?;
+        let url = words(|p| core.Source(p));
+        if !url.starts_with("http") {
+            return Ok(());
+        }
+        let jar2 = jar.clone();
+        jar.GetCookies(
+            &windows_core::HSTRING::from(url),
+            &GetCookiesCompletedHandler::create(Box::new(move |_, l| {
+                let Some(l) = l else { return Ok(()) };
+                let mut n = 0;
+                l.Count(&mut n)?;
+                let month = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) + 30.0 * 86_400.0;
+                for i in 0..n {
+                    let c = l.GetValueAtIndex(i)?;
+                    let mut on = BOOL(0);
+                    c.IsSession(&mut on)?;
+                    if on.as_bool() {
+                        c.SetExpires(month)?;
+                        jar2.AddOrUpdateCookie(&c)?;
+                    }
+                }
+                Ok(())
+            })),
+        )
+    }
+
     /// Cookies, sign-ins, caches: everything pages kept. Needs an open page to do it, so it makes a blank one if there's none.
-    fn forget(app: &AppHandle) -> Result<Value, String> {
+    fn forget(app: &AppHandle, only_passwords: bool) -> Result<Value, String> {
         let had = pages(app).into_iter().next();
         let w = match had {
             Some(w) => w,
@@ -385,7 +430,16 @@ mod win {
                 page(app, "forget").ok_or("The browser didn’t start.")?
             }
         };
-        w.clear_all_browsing_data().map_err(|e| e.to_string())?;
+        if only_passwords {
+            w.with_webview(|v| unsafe {
+                let _ = v.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_13>()).and_then(|c| c.Profile()).and_then(|p| p.cast::<ICoreWebView2Profile2>()).and_then(|p| {
+                    p.ClearBrowsingData(COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE, &ClearBrowsingDataCompletedHandler::create(Box::new(|_| Ok(()))))
+                });
+            })
+            .map_err(|e| e.to_string())?;
+        } else {
+            w.clear_all_browsing_data().map_err(|e| e.to_string())?;
+        }
         if w.label() == format!("{PRE}forget") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             let _ = w.close();
@@ -424,6 +478,15 @@ mod win {
                     let _ = tx.send(r);
                 });
                 out["page"] = rx.recv_timeout(std::time::Duration::from_secs(10)).ok().and_then(|r| serde_json::from_str(&r).ok()).unwrap_or(Value::Null);
+            }
+            if let Some(w) = &w {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let _ = w.with_webview(move |v| unsafe {
+                    let mut on = BOOL(0);
+                    let _ = v.controller().CoreWebView2().and_then(|c| c.Settings()).and_then(|s| s.cast::<ICoreWebView2Settings4>()).and_then(|s| s.IsPasswordAutosaveEnabled(&mut on));
+                    let _ = tx.send(on.as_bool());
+                });
+                out["passwords"] = json!(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(false));
             }
             if let Some(d) = app.get_webview_window(crate::DASH_LABEL) {
                 let (tx, rx) = std::sync::mpsc::channel();

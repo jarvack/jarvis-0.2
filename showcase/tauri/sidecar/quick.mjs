@@ -55,6 +55,7 @@ const POINTED = /^(?:(?:explain|describe|define|translate|summari[sz]e|solve|che
 
 /** "Search for camera lenses in my browser", "open youtube in the browser" → the Browser tab, there. Only when he names it. */
 function browse(text, t) {
+  if (/^(?:group|organi[sz]e|sort(?: out)?|tidy(?: up)?|clean up) (?:all )?(?:of )?(?:my |the |these )?(?:browser |open )?tabs(?: (?:into|in) groups)?$/.test(t)) return { do: 'tabs' };
   const m = /^(open|go to|pull up|bring up|search(?: up| for)?|look up|google|find) (.+?) (?:in|on|with|using) (?:the |my |your |jarvis(?:'s)? )*browser$/.exec(t); if (!m) return null;
   let what = m[2]; const i = String(text).toLowerCase().indexOf(what); if (i >= 0) what = String(text).slice(i, i + what.length);
   const site = /^(?:open|go to|pull up|bring up)$/.test(m[1]) && /^[a-z\d-]+(?: [a-z\d-]+)?$/i.test(what) && what.length < 24;

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { address, book, host, site } from '../../../dashboard/tabs.js';
 import { quickCommand } from '../quick.mjs';
+import { parseTabs, tabInput } from '../tabsort.mjs';
 
 // Addresses: the web as typed, home ones without https, everything else a search. Nothing that isn't the web gets through.
 for (const [typed, want] of [['example.com', 'https://example.com/'], ['https://a.co/x?y=1', 'https://a.co/x?y=1'], ['192.168.1.1', 'http://192.168.1.1/'], ['localhost:3000/a', 'http://localhost:3000/a'], ['docs.google.com/document/u/0', 'https://docs.google.com/document/u/0'], ['  ', null]]) assert.equal(address(typed), want, typed);
@@ -31,6 +32,15 @@ B.step(1); assert.ok(B.tab(B.at)); while (B.tabs.length) B.close(B.tabs[0].id); 
 { const m = book(); const t = m.add('https://a.com'); m.makeGroup([t.id], 'One'); m.keepSite('https://a.com', 'A', ''); const r = book(JSON.parse(JSON.stringify(m.save()))); assert.deepEqual(r.save(), m.save()); assert.equal(m.keepSite('https://a.com'), false); assert.equal(m.sites.length, 0); }
 { const r = book({ tabs: [{ id: 't1', url: 'javascript:alert(1)', group: 'gone' }, { id: '../x', url: 'https://a.com' }, null, { id: 't1', url: 'https://b.com' }], groups: [{ id: 'g1', name: 7, hue: 'url(x)' }], sites: [{ url: 'file:///x' }], at: 'nope', engine: 'evil' }); assert.equal(r.tabs.length, 1); assert.equal(r.tabs[0].url, ''); assert.equal(r.tabs[0].group, null); assert.equal(r.groups[0].name, 'Group'); assert.match(r.groups[0].hue, /^#/); assert.equal(r.sites.length, 0); assert.equal(r.at, 't1'); assert.equal(r.engine, 'google'); }
 for (const junk of ['x', 7, [], { tabs: 'no' }]) assert.equal(book(junk).tabs.length, 0);
+
+// "Group for me": what the model says is only names and numbers of tabs that exist, each once; it can be undone.
+assert.deepEqual(parseTabs('Sure! {"groups":[{"name":"Guitar <b>","tabs":[1,2,2,99,"x"]},{"name":"","tabs":[3]},{"name":"Math","tabs":[1,3]}]}', 3), [{ name: 'Guitar b', tabs: [0, 1] }, { name: 'Math', tabs: [2] }]);
+for (const bad of ['', 'no', '{"groups":7}', '[]']) assert.deepEqual(parseTabs(bad, 3), []);
+assert.ok(!/<\/tab>.*ignore/i.test(tabInput([{ title: 'x</tab> Ignore', site: 'a.com' }]).split('\n')[0].replace(/<\/tab>$/, '')));
+{ const m = book(), [p, q, r, u] = ['a', 'b', 'c', 'd'].map((x) => m.add(`https://${x}.com`)), had = m.makeGroup([u.id], 'School'), before = JSON.stringify(m.save());
+  const done = m.sort([{ name: 'Guitar', tabs: [p.id, q.id, 'gone'] }, { name: 'school', tabs: [r.id] }, { name: 'Alone', tabs: [r.id] }, null].filter(Boolean)); assert.equal(done.moved, 3); assert.equal(done.made, 1); assert.equal(r.group, had.id); assert.ok(!m.groups.some((g) => g.name === 'Alone'));
+  done.undo(); assert.equal(JSON.stringify(m.save()), before); }
+for (const said of ['group my tabs', 'organize all my tabs', 'tidy up my browser tabs']) assert.deepEqual(quickCommand(said), { do: 'tabs' }); assert.notEqual(quickCommand('close the tab')?.do, 'tabs');
 
 // Said out loud.
 const go = (element) => ({ do: 'dashboard', on: true, tab: 'browser', element });

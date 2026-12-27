@@ -44,13 +44,13 @@ export function createJarvisTools(d) {
   return [
     {
       name: 'manage_window',
-      description: "Windows of any app, by name: focus is switch to, pin is on top. app: name as they say it ('Opera GX'), or 'front'. Always use this for windows, never clicks or run_command.",
+      description: "Windows of any app, by name: focus is switch to, pin is on top. app: name as they say it ('Opera GX'), or 'front'. Use this for windows, never clicks or run_command.",
       parameters: z.object({ action: z.enum(d.windowActions), app: z.string().max(60).optional() }),
       execute: async ({ action, app }) => d.window(action, app),
     },
     {
       name: 'save_routine',
-      description: "Save or replace a routine: a phrase that runs fixed steps at once, without you. Use whenever they say \"when I say X, do Y\", or teach or fix one (replace by the same name, all its steps). phrases: what they'll say, plus likely variants. steps in order: {do:'open', target: app name, https link or file, app?: browser}, {do:'window', action, app}, {do:'music', action: play|pause|next|volume, target?: saved name, link or app, level?}, {do:'lights', on, target?: a light's name, level?}, {do:'say', text}, {do:'wait', seconds}, {do:'dashboard', on}, {do:'mode', mode}, {do:'ask', text: something that needs you}. Windows are waited for after open, so no wait step is needed. Prefer open and window steps over ask. Then say it's ready; don't run it unless asked.",
+      description: "Save or replace a routine: a phrase that runs fixed steps at once, without you. For \"when I say X, do Y\", or to fix one (same name, all its steps). phrases: what they'll say, plus likely variants. steps in order: {do:'open', target: app name, https link or file, app?: browser}, {do:'window', action, app}, {do:'music', action: play|pause|next|volume, target?: saved name, link or app, level?}, {do:'lights', on, target?: a light's name, level?}, {do:'say', text}, {do:'wait', seconds}, {do:'dashboard', on}, {do:'mode', mode}, {do:'ask', text: something that needs you}. Windows are waited for after open, so no wait step is needed. Prefer open and window steps over ask. Then say it's ready; don't run it unless asked.",
       parameters: z.object({ name: z.string().max(60), phrases: z.array(z.string().max(80)).max(8), steps: z.array(z.object({ do: z.enum(d.stepKinds), target: z.string().max(500).optional(), app: z.string().max(60).optional(), action: z.string().max(20).optional(), text: z.string().max(600).optional(), seconds: z.number().optional(), on: z.boolean().optional(), level: z.number().optional(), mode: z.string().max(10).optional() })).min(1).max(20) }),
       execute: async (a) => say(await d.saveRoutine(a)),
     },
@@ -60,18 +60,18 @@ export function createJarvisTools(d) {
       execute: async (a) => d.routines(a),
     },
     {
-      name: 'manage_list', description: "Named lists (groceries, packing, ideas), apart from reminders. add makes the list if it's new.",
+      name: 'manage_list', description: "Named lists (groceries, packing), apart from reminders. add makes new ones.",
       parameters: z.object({ action: z.enum(['add', 'check', 'uncheck', 'remove', 'read', 'delete_list', 'clear_done']), list: z.string().max(60).optional(), items: z.array(z.string().max(200)).max(40).optional() }),
       execute: async (a) => d.lists(a),
     },
     {
-      name: 'weekly_checks', description: "Weekly plans ticked off by day (gym: Monday arms). read: this week. history: every week, shown as a graph. save: name, 7 days, Sunday first, '' for none. steps: exercises for a day's words (plan). done, unable or clear: a day or one item. day: weekday or YYYY-MM-DD.",
+      name: 'weekly_checks', description: "Weekly plans ticked off by day (gym). read: this week. history: every week, as a graph. save: name, 7 days, Sunday first, '' for none. steps: exercises for a plan. done, unable, clear: a day or one item. day: weekday or YYYY-MM-DD.",
       parameters: z.object({ action: z.enum(['read', 'history', 'save', 'steps', 'done', 'unable', 'clear', 'delete']), name: z.string().max(60).optional(), day: z.string().max(20).optional(), item: z.string().max(120).optional(), note: z.string().max(200).optional(), days: z.array(z.string().max(80)).max(7).optional(), plan: z.string().max(80).optional(), steps: z.array(z.string().max(120)).max(30).optional() }),
       execute: async (a) => d.checks(a),
     },
     {
-      name: 'calendar', description: "Their calendar. read: events between from and to (local YYYY-MM-DD, default the next 7 days). add: title, start (local YYYY-MM-DDTHH:mm, or YYYY-MM-DD for all day), end?, place?, kind? (school or life: they're kept apart). remove: id. Both change only Jarvis' own calendar, never Google's or the school's.",
-      parameters: z.object({ action: z.enum(['read', 'add', 'remove']), from: z.string().optional(), to: z.string().optional(), title: z.string().max(200).optional(), start: z.string().optional(), end: z.string().optional(), place: z.string().max(160).optional(), id: z.string().optional(), kind: z.enum(['school', 'life']).optional() }),
+      name: 'calendar', description: "Their calendar. read: from, to (local YYYY-MM-DD, default a week). add: title, start (local YYYY-MM-DDTHH:mm, or YYYY-MM-DD for all day), end?, place?, kind?, repeat? ('sun', 'mon,wed', 'weekdays', 'every 2 weeks', 'monthly', 'yearly'), until?. remove: id; which, if it repeats: one, after (it and later) or all. Only Jarvis' own calendar changes, never Google's or the school's.",
+      parameters: z.object({ action: z.enum(['read', 'add', 'remove']), from: z.string().optional(), to: z.string().optional(), title: z.string().max(200).optional(), start: z.string().optional(), end: z.string().optional(), place: z.string().max(160).optional(), id: z.string().optional(), kind: z.enum(['school', 'life']).optional(), repeat: z.string().max(40).optional(), until: z.string().optional(), which: z.enum(['one', 'after', 'all']).optional() }),
       execute: async (a) => d.calendar(a),
     },
     {
@@ -80,7 +80,7 @@ export function createJarvisTools(d) {
       execute: async (a) => d.inbox(a),
     },
     {
-      name: 'school', description: "Classes, grades, homework. Never do grade sums yourself. grades: all, or one course in full with what's worth redoing. need: score for target on an assignment (points, category). what_if: score of points. due: Canvas work. aim: save a target. save: a class read off their grades page. For advice look first, then two or three steps.",
+      name: 'school', description: "Classes, grades, homework. Never do the sums. grades: all, or one course in full. need: score for target on an assignment (points, category). what_if: score of points. due: Canvas work. aim: save a target. save: a class read off their grades page. For advice look first, then two or three steps.",
       parameters: z.object({ action: z.enum(['grades', 'need', 'what_if', 'due', 'aim', 'save']), course: z.string().max(90).optional(), points: z.number().optional(), score: z.number().optional(), category: z.string().max(60).optional(), target: z.string().max(6).optional(), days: z.number().optional(), percent: z.number().optional(), categories: z.array(z.object({ name: z.string(), weight: z.number() })).max(12).optional(), items: z.array(z.object({ name: z.string(), cat: z.string().optional(), got: z.number().nullable(), of: z.number() })).max(120).optional() }),
       execute: async (a) => d.school(a),
     },
@@ -90,22 +90,22 @@ export function createJarvisTools(d) {
       execute: async (a) => d.music(a),
     },
     {
-      name: 'lights', description: 'Their Kasa lights and plugs. name: which (none: all). level: 1 to 100 for ones that dim.',
+      name: 'lights', description: 'Kasa lights and plugs. name: which (none: all). level: 1 to 100, if it dims.',
       parameters: z.object({ action: z.enum(['on', 'off', 'toggle', 'list']), name: z.string().max(60).optional(), level: z.number().optional() }),
       execute: async (a) => d.lights(a),
     },
     {
-      name: 'news', description: 'Today\'s stories and how many left, center and right outlets carry each. read: topic if given. follow, unfollow: a topic. Tell news neutrally.',
+      name: 'news', description: 'Today\'s stories and how many left, center and right outlets carry each. read: topic if given. follow, unfollow: a topic. Tell it neutrally.',
       parameters: z.object({ action: z.enum(['read', 'follow', 'unfollow']), topic: z.string().max(40).optional() }),
       execute: async (a) => d.news(a),
     },
     {
-      name: 'edit', description: 'The photo or video in their Edit tab. open: path. change: ops, a JSON list, as the message with its picture explains. Saves new files, never over the original.',
+      name: 'edit', description: 'The photo or video in their Edit tab. open: path. change: ops, a JSON list, as the message with its picture explains. Never saves over the original.',
       parameters: z.object({ action: z.enum(['open', 'change', 'undo', 'redo', 'export', 'status']), path: z.string().max(1000).optional(), ops: z.string().max(6000).optional() }),
       execute: async (a) => d.edit(a),
     },
     {
-      name: 'protect', description: "This PC's antivirus: status, quick scan, or scan of Downloads.",
+      name: 'protect', description: "This PC's antivirus: status, quick scan, scan of Downloads.",
       parameters: z.object({ action: z.enum(['status', 'scan', 'scan_downloads']) }),
       execute: async (a) => d.protect(a),
     },
@@ -120,7 +120,7 @@ export function createJarvisTools(d) {
       execute: async (a) => d.weather(a),
     },
     {
-      name: 'dashboard', description: "Open or close the dashboard, on a tab if given. element: symbol or name in 3D on elements (or a compound). world: live satellite globe, flown to place, with layers.",
+      name: 'dashboard', description: "Open or close the dashboard, on a tab. element: symbol, name or compound in 3D on elements. world: live satellite globe, flown to place, with layers.",
       parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'browser', 'school', 'calendar', 'checks', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'phone', 'screens', 'printer', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
       execute: async (a) => d.dashboard(a),
     },

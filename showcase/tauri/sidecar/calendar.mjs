@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import ICAL from 'ical.js';
 import { BLOCK, checkFetch } from './safety.mjs';
-import { DIR, readJson, writeJson } from './store.mjs';
+import { DIR, nextOccurrence, parseRepeat, readJson, startOfDay, writeJson } from './store.mjs';
 
 const FILE = path.join(DIR, 'calendar.json');
 export const MAX_FEEDS = 12, MAX_ICS = 12_000_000, REFRESH_MS = 20 * 60_000;
@@ -46,6 +46,17 @@ export function readIcs(text, from, to, { limit = 1500 } = {}) {
     } catch { /* one broken event never costs the rest */ }
   }
   return out.sort((a, b) => a.start - b.start);
+}
+
+/** One of his own events, every time it happens between two moments. A repeat is kept as store.mjs' short rule ("sun",
+ *  "every 2 weeks"), worked out from the first time so 9:00 stays 9:00 when the clocks change. skip: days taken out.
+ *  Each time has an id of its own (event@start), so one can be removed without the rest. */
+export function times(e, from, to, max = 800) {
+  const rule = e.repeat ? parseRepeat(e.repeat)?.rule : null; if (!rule || rule.ms) return e.end >= from && e.start <= to ? [e] : [];
+  const long = e.end - e.start, skip = new Set(e.skip ?? []), out = []; let t = e.start >= from - long ? e.start : nextOccurrence(rule, e.start, from - long - 1);
+  for (let n = 0; n < max && t != null && t <= to && (e.until == null || t <= e.until); n++, t = nextOccurrence(rule, e.start, t)) if (!skip.has(startOfDay(t))) out.push({ ...e, id: `${e.id}@${t}`, start: t, end: t + long });
+  // An all-day one ends at midnight, also on the days the clocks change.
+  return e.allDay ? out.map((x) => { const d = new Date(x.start); return { ...x, end: new Date(d.getFullYear(), d.getMonth(), d.getDate() + Math.max(1, Math.round(long / DAY))).getTime() }; }) : out;
 }
 
 /** What someone pasted → an https .ics address, or an error to show. */
@@ -104,7 +115,7 @@ export function createCalendar({ secrets, get = download, changed = () => {}, lo
       return running;
     },
     range(from, to) {
-      const out = events.filter((e) => e.end >= from && e.start <= to).map((e) => ({ ...e, kind: e.kind === 'school' ? 'school' : 'life', source: 'Jarvis' }));
+      const out = events.flatMap((e) => times(e, from, to)).map(({ skip, ...e }) => ({ ...e, kind: e.kind === 'school' ? 'school' : 'life', source: 'Jarvis' }));
       for (const f of feeds) {
         const t = texts.get(f.id);
         if (!t) continue;
@@ -116,19 +127,32 @@ export function createCalendar({ secrets, get = download, changed = () => {}, lo
     /** The dashboard's months: worked out once until something changes. */
     view() {
       if (cache && cache.day === new Date().toDateString()) return cache.list;
-      const n = new Date(), list = api.range(new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime(), new Date(n.getFullYear(), n.getMonth() + 4, 1).getTime()).slice(0, 1200);
+      const n = new Date(), first = new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime(), far = new Date(n.getFullYear(), n.getMonth() + 4, 1).getTime();
+      // His own go a year ahead, so "every Sunday" is there however far he looks.
+      const later = events.flatMap((e) => times(e, far + 1, new Date(n.getFullYear() + 1, n.getMonth() + 1, 1).getTime())).filter((e) => e.start > far).map(({ skip, ...e }) => ({ ...e, source: 'Jarvis' })).sort((a, b) => a.start - b.start), list = [...api.range(first, far).slice(0, 1200), ...later.slice(0, 800)];
       cache = { day: n.toDateString(), list };
       return list;
     },
     today(now = Date.now()) { const s = new Date(now); s.setHours(0, 0, 0, 0); return api.range(s.getTime() + 1, s.getTime() + DAY - 1); },
-    async add({ title, start, end, allDay = false, place = '', kind = 'life' }) {
+    async add({ title, start, end, allDay = false, place = '', kind = 'life', repeat = null, until = null }) {
       const t = tidy(title, 200);
       if (!t || !Number.isFinite(start)) throw new Error('An event needs a name and a time.');
-      const e = { id: `e${hex(4)}`, title: t, start, end: Number.isFinite(end) && end > start ? end : start + (allDay ? DAY : 36e5), allDay: !!allDay, place: tidy(place, 160), kind: kind === 'school' ? 'school' : 'life' };
+      const every = parseRepeat(repeat); if (every === undefined || every?.rule.ms) throw new Error('I can repeat it daily, on weekdays, on certain days, every so many weeks, monthly or yearly.');
+      // "Every Sunday" said on a Saturday starts on the Sunday.
+      if (every?.rule.on && !every.rule.on.includes(new Date(start).getDay())) { const to = nextOccurrence(every.rule, start, start); if (Number.isFinite(end)) end += to - start; start = to; }
+      const last = Number.isFinite(until) ? startOfDay(until) + DAY - 1 : null; if (every && last != null && last < start) throw new Error('It would end before it starts.');
+      const e = { id: `e${hex(4)}`, title: t, start, end: Number.isFinite(end) && end > start ? end : start + (allDay ? DAY : 36e5), allDay: !!allDay, place: tidy(place, 160), kind: kind === 'school' ? 'school' : 'life', ...(every ? { repeat: every.spec, ...(last != null ? { until: last } : {}) } : {}) };
       events.push(e); cache = null; await save(); changed();
       return e;
     },
-    async remove(id) { const i = events.findIndex((e) => e.id === id); if (i < 0) return null; const [e] = events.splice(i, 1); cache = null; await save(); changed(); return e; },
+    /** which, for one that repeats: 'one' (just that day), 'after' (that day and every later one) or 'all'. */
+    async remove(id, which = 'one') {
+      const [base, on] = String(id).split('@'), i = events.findIndex((e) => e.id === base); if (i < 0) return null; const e = events[i], t = Number(on);
+      if (!e.repeat || which === 'all' || (which === 'after' && t <= e.start)) events.splice(i, 1);
+      else if (!on || !Number.isFinite(t) || !['one', 'after'].includes(which)) return null;
+      else if (which === 'after') e.until = startOfDay(t) - 1; else { e.skip = [...new Set([...(e.skip ?? []), startOfDay(t)])].slice(-400); }
+      cache = null; await save(); changed(); return e;
+    },
     async setKind(id, kind) { const f = feeds.find((x) => x.id === id); if (f && ['school', 'life'].includes(kind)) { f.kind = kind; cache = null; await save(); changed(); } },
     async addFeed(name, raw, kind = null) {
       if (feeds.length >= MAX_FEEDS) throw new Error(`There are already ${MAX_FEEDS} calendars.`);

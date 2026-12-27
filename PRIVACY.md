@@ -33,8 +33,11 @@ them only when you ask it something about school.
 
 **The browser** in the dashboard goes to the sites you open, like any browser, and to the search engine you pick for what you
 search. The small site pictures beside the tabs come from those sites too. It keeps its own sign-ins and history on your
-computer, apart from everything else of Jarvis', and "Clear everything it remembers" removes them. Jarvis doesn't look at what
-you browse: only when you ask him about the page that's open does its text go to your AI provider, once, with that question.
+computer, apart from everything else of Jarvis', and "Clear everything and sign out" removes them. Passwords you choose
+to save are kept by the browser part of Windows (WebView2), encrypted for your Windows account; Jarvis can't read them. Sign-ins
+that a site would drop when a browser closes are kept for a month. Jarvis doesn't look at what you browse: only when you ask him
+about the page that's open does its text go to your AI provider, once, with that question. "Group for me" sends it the titles and
+sites of the tabs that aren't in a group, never their full addresses or what's on them.
 
 **Your webcam** is off until you switch it on, and runs only while the dashboard is open. Noticing that someone sat down
 happens on your computer. A picture leaves it only when you ask Jarvis to look at something: that one goes to your AI

@@ -5,7 +5,7 @@ import { plain, quickCommand, quickLine } from '../quick.mjs';
 import { alike, cleanStep, deleteRoutine, listRoutines, matchRoutine, reloadRoutines, runSteps, saveRoutine, stepText } from '../routines.mjs';
 import { addItems, allLists, changeItem, clearDone, deleteList, reloadLists } from '../lists.mjs';
 import { costOf, dollars, overCap } from '../costs.mjs';
-import { createCalendar, kindOf, icsUrl, readIcs } from '../calendar.mjs';
+import { createCalendar, kindOf, icsUrl, readIcs, times } from '../calendar.mjs';
 import { createLights, isLight, klap, readAnswer, homeAddress, lightCommand, unxor, xor } from '../kasa.mjs';
 import { awake, createNotices, notices } from '../notices.mjs';
 import { createInboxes, createMail, guess, mailTrouble, parseSort, plainText, readInbox, sortInput } from '../mail.mjs';
@@ -86,6 +86,18 @@ assert.ok(overCap(2, 2) && !overCap(1.99, 2) && !overCap(50, 0)); assert.equal(d
 }
 
 // ---------- calendar ----------
+// Something that repeats: church every Sunday, a year of them, at the same hour through both clock changes.
+{
+  const at = (y, m, d, h = 0) => new Date(y, m, d, h).getTime(), C = createCalendar({ secrets: { get: async () => null, set: async () => {}, delete: async () => {} } });
+  const e = await C.add({ title: 'Church', start: at(2026, 11, 26, 9), end: at(2026, 11, 26, 10), repeat: 'every sunday' }); assert.equal(new Date(e.start).getDay(), 0, 'said on a Saturday, it starts on the Sunday'); assert.equal(e.end - e.start, 36e5);
+  const year = C.range(at(2027, 0, 1), at(2028, 0, 1) - 1).filter((x) => x.title === 'Church'); assert.equal(year.length, 52); assert.ok(year.every((x) => new Date(x.start).getDay() === 0 && new Date(x.start).getHours() === 9 && x.end - x.start === 36e5)); assert.equal(new Set(year.map((x) => x.id)).size, 52); assert.ok(!('skip' in year[0]));
+  await C.remove(year[1].id); assert.equal(C.range(at(2027, 0, 1), at(2027, 1, 1)).length, 4, 'just that one goes');
+  await C.remove(year[4].id, 'after'); assert.deepEqual(C.range(at(2027, 0, 1), at(2028, 0, 1)).map((x) => x.start), [year[0], year[2], year[3]].map((x) => x.start)); assert.equal(await C.remove(e.id, 'one'), null, 'which day must be said'); await C.remove(year[0].id, 'all'); assert.equal(C.range(at(2026, 0, 1), at(2028, 0, 1)).length, 0);
+  const d = await C.add({ title: 'Trash', start: at(2027, 2, 1), allDay: true, repeat: 'every 2 weeks', until: at(2027, 3, 30) }), l = C.range(at(2027, 2, 1), at(2027, 11, 1)); assert.equal(l.length, 5); assert.ok(l.every((x) => new Date(x.start).getHours() === 0 && new Date(x.end).getHours() === 0)); await C.remove(d.id, 'all');
+  await assert.rejects(C.add({ title: 'x', start: at(2027, 0, 1), repeat: 'every 5 minutes' }), /repeat it/); await assert.rejects(C.add({ title: 'x', start: at(2027, 0, 1), repeat: 'sometimes' }), /repeat it/); await assert.rejects(C.add({ title: 'x', start: at(2027, 0, 5), repeat: 'daily', until: at(2027, 0, 1) }), /before it starts/);
+  assert.equal(times({ id: 'a', start: 5, end: 6 }, 0, 10).length, 1); assert.equal(times({ id: 'a', start: at(2026, 0, 31, 8), end: at(2026, 0, 31, 9), repeat: 'monthly' }, at(2026, 1, 1), at(2026, 3, 1)).map((x) => new Date(x.start).getDate()).join(), '28,31');
+  const v = await C.add({ title: 'Church', start: new Date().setHours(9, 0, 0, 0), repeat: 'weekly' }); assert.ok(C.view().filter((x) => x.title === 'Church').length >= 52, 'a year of them on the dashboard'); await C.remove(v.id, 'all');
+}
 const ICS = `BEGIN:VCALENDAR
 VERSION:2.0
 BEGIN:VTIMEZONE

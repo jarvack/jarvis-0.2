@@ -54,6 +54,12 @@ export function book(saved = null) {
     let moved = 0; const by = new Map(); for (const t of inGroup(null)) if (site(t.url)) by.set(site(t.url), [...(by.get(site(t.url)) ?? []), t.id]);
     for (const [s2, ids] of by) { const has = B.groups.find((g) => { const l = inGroup(g.id); return l.length && l.every((t) => site(t.url) === s2); }); if (has) move(ids, has.id); else if (ids.length > 1) makeGroup(ids, siteName(`https://${s2}`)); else continue; moved += ids.length; } return moved;
   }
+  /** What the sorting came up with: [{ name, tabs: [ids] }]. A name that's there already is joined; a new one needs two. */
+  function sort(plan) {
+    const was = JSON.parse(JSON.stringify({ tabs: B.tabs.map((t) => [t.id, t.group]), groups: B.groups })); let moved = 0, made = 0;
+    for (const { name: n2, tabs } of list(plan)) { const ids = list(tabs).filter((id) => tab(id) && !tab(id).group), has = B.groups.find((g) => g.name.toLowerCase() === String(n2).toLowerCase()); if (!ids.length || (!has && ids.length < 2)) continue; if (has) move(ids, has.id); else { if (!makeGroup(ids, String(n2))) break; made++; } moved += ids.length; }
+    return { moved, made, undo: () => { B.groups = was.groups; const by = new Map(was.tabs), at = was.tabs.map(([id]) => id); for (const t of B.tabs) t.group = group(by.get(t.id))?.id ?? null; B.tabs.sort((a, b) => (at.indexOf(a.id) + 1 || 999) - (at.indexOf(b.id) + 1 || 999)); } };
+  }
   function step(n) { const o = order(); if (o.length) B.at = o[(o.findIndex((t) => t.id === B.at) + n + o.length) % o.length].id; const g = group(tab(B.at)?.group); if (g) g.open = true; }
   function visit(url, title = '') { if (!webby(url) || /^https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/search|duckduckgo\.com\/\?|bing\.com\/search)/.test(url)) return; const i = B.seen.findIndex((x) => x.url === url), x = i >= 0 ? B.seen.splice(i, 1)[0] : { url, title: '', n: 0 }; x.n = (x.n || 0) + 1; if (title) x.title = title; B.seen.unshift(x); B.seen.length = Math.min(400, B.seen.length); }
   const name = (url, title) => { const x = B.seen.find((y) => y.url === url); if (x && title) x.title = title; };
@@ -65,5 +71,5 @@ export function book(saved = null) {
   }
   /** On the start page, or off it again. */
   function keepSite(url, title, icon) { const i = B.sites.findIndex((x) => x.url === url); if (i >= 0) { B.sites.splice(i, 1); return false; } if (!webby(url) || B.sites.length >= 40) return false; B.sites.push({ url, title: str(title, 200) || host(url), icon: str(icon, 2000) }); return true; }
-  return Object.assign(B, { tab, group, inGroup, order, add, close, reopen, move, makeGroup, moveGroup, ungroup, closeGroup, tidy, step, visit, name, guess, keepSite, save: () => { const { tabs, groups, at, closed, sites, seen, engine, folded } = B; return { tabs, groups, at, closed, sites, seen, engine, folded }; } });
+  return Object.assign(B, { tab, group, inGroup, order, add, close, reopen, move, makeGroup, moveGroup, ungroup, closeGroup, tidy, sort, step, visit, name, guess, keepSite, save: () => { const { tabs, groups, at, closed, sites, seen, engine, folded } = B; return { tabs, groups, at, closed, sites, seen, engine, folded }; } });
 }

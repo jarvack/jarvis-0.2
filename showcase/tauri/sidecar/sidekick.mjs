@@ -85,6 +85,7 @@ import * as routines from './routines.mjs';
 import * as named from './lists.mjs';
 import { createChecks, dayDate, meant, sayDay, sayHistory, whichDay } from './checks.mjs';
 import { createCalendar } from './calendar.mjs';
+import { parseTabs, tabInput, tabPrompt } from './tabsort.mjs';
 import { createSchool, needText } from './school.mjs';
 import { cleanLink, findSaved, musicLine, playButton, saveMusic, songText, spotifyLink } from './music.mjs';
 import { MODES, holdsNews } from './modes.mjs';
@@ -2518,6 +2519,7 @@ async function quick(text, byVoice = false) {
   if (q.do === 'sarcasm') { interruptQuietly('sarcasm'); speech.stop(); activity.asked(text); setSetting('sarcasm', q.level); dashState(); const n = config.sarcasm, line = n === 0 ? 'Sarcasm off, sir. Perfectly sincere from here on.' : n >= 85 ? `Sarcasm at ${n}, sir. What could possibly go wrong.` : `Sarcasm at ${n}, sir.`; noteQuick(`set the sarcasm meter to ${n} of 100 (${witWord(n)})`); quickSay(line); listenOn(line); return true; }
   if (q.do === 'stop') { await onMenu('stop'); return true; }
   if (q.do === 'brief') { config.briefDay = briefDay(); saveConfig(); enqueue(briefAsk(userName, await gatherBrief()), { interrupt: true, byVoice }); return true; }
+  if (q.do === 'tabs') { if (!browsing) openDash('browser'); setTimeout(() => dash({ kind: 'web', id: '', ev: 'sort' }), browsing ? 0 : 900); noteQuick('grouped the browser tabs'); listenOn(''); return true; }
   if (q.do === 'dashboard') { if (q.on) openDash(q.tab, q.element); else dashDo('close'); noteQuick(q.on ? 'opened the dashboard' : 'closed the dashboard'); listenOn(''); return true; }
   if (!WIN || !HANDS_OK) return false;
   // "Minimize the dashboard", "this" with it in front: the window tools never touch Jarvis' own windows.
@@ -2853,8 +2855,8 @@ function jarvisTools() {
       dashState(); return checks.text(a.name);
     },
     calendar: async (a) => {
-      if (a.action === 'add') { const s = localDay(a.start); if (!s) throw new Error('start must be local YYYY-MM-DDTHH:mm or YYYY-MM-DD.'); const e = await calendar.add({ title: a.title, start: s.ms, end: localDay(a.end)?.ms, allDay: s.allDay, place: a.place, kind: a.kind }); return `Added to Jarvis' calendar: ${eventText({ ...e, source: 'Jarvis' })}`; }
-      if (a.action === 'remove') { const e = await calendar.remove(String(a.id)); return e ? `Removed ${e.title}.` : "That isn't one of Jarvis' own events, so it can't be removed from here."; }
+      if (a.action === 'add') { const s = localDay(a.start); if (!s) throw new Error('start must be local YYYY-MM-DDTHH:mm or YYYY-MM-DD.'); const e = await calendar.add({ title: a.title, start: s.ms, end: localDay(a.end)?.ms, allDay: s.allDay, place: a.place, kind: a.kind, repeat: a.repeat, until: localDay(a.until)?.ms }); return `Added to Jarvis' calendar: ${eventText({ ...e, source: 'Jarvis' })}`; }
+      if (a.action === 'remove') { const e = await calendar.remove(String(a.id), a.which ?? 'one'); return e ? `Removed ${e.title}${e.repeat ? { one: ', just that day', after: ', from that day on', all: ', every one' }[a.which ?? 'one'] : ''}.` : "That isn't one of Jarvis' own events, so it can't be removed from here."; }
       const from = localDay(a.from)?.ms ?? new Date().setHours(0, 0, 0, 0), to = (localDay(a.to)?.ms ?? from + 6 * 864e5) + 864e5 - 1;
       const l = calendar.range(from, to), bad = calendar.feeds().filter((f) => f.error);
       return `${l.length ? l.slice(0, 80).map(eventText).join('\n') : 'Nothing in that time.'}${bad.length ? `\n(Couldn't update: ${bad.map((f) => `${f.name}: ${f.error}`).join('; ')})` : ''}${calendar.feeds().length ? '' : "\n(No outside calendar is linked yet: that's on the dashboard's Settings tab.)"}`;
@@ -2912,6 +2914,14 @@ function jarvisTools() {
 
 // ---------- the dashboard window (dashboard/index.html) ----------
 let dashTab = null, worldOff = null, browsing = false, pageWait = null;
+/** Which of the loose tabs belong together: one small call to the cheap model, only when he presses the button or says so.
+ *  It gets each tab's title and site, never the full address or anything on the page. */
+async function sortTabs(m) {
+  const list = (Array.isArray(m.tabs) ? m.tabs : []).slice(0, 120).map((t) => ({ title: String(t?.title ?? '').slice(0, 100), site: String(t?.site ?? '').slice(0, 80) })), groups = (Array.isArray(m.groups) ? m.groups : []).slice(0, 40).map((g) => String(g).slice(0, 40));
+  const answer = (v) => dash({ kind: 'web', id: '', ev: 'sorted', v: { n: Number(m.n) || 0, ...v } }); if (!list.length) return answer({ groups: [] });
+  if (!config.model) return answer({ why: 'I’m not signed in to Claude' }); if (overCap(usage.today().cost, config.dailyCap)) return answer({ why: 'Today’s spending limit is reached' });
+  try { const { text } = await oneShot({ ...(await sideRoute()), system: tabPrompt, text: tabInput(list, groups) }); answer({ groups: parseTabs(text, list.length) }); } catch (e) { logLine('tabs', { error: String(e?.message ?? e).slice(0, 120) }); answer({ why: 'I couldn’t reach Claude' }); }
+}
 /** The words of the page open in the browser. Only when he's asked about it: nothing else ever reads one. */
 async function webPage() {
   if (!dashOpen || !browsing) return 'No page is open in the Jarvis browser. For what is on the screen elsewhere, use the screen tools.';
@@ -2991,8 +3001,8 @@ async function onDash(m) {
     case 'list_item': await named.changeItem(id, String(m.item), m.remove ? 'remove' : 'toggle'); break;
     case 'list_clear': await named.clearDone(id); break;
     case 'list_delete': await named.deleteList(id); break;
-    case 'event_add': { const s = localDay(m.start); if (!s) throw new Error('Pick a day first.'); await calendar.add({ title: m.title, start: s.ms, end: localDay(m.end)?.ms, allDay: s.allDay, place: m.place, kind: m.kind }); break; }
-    case 'event_remove': await calendar.remove(id); break;
+    case 'event_add': { const s = localDay(m.start); if (!s) throw new Error('Pick a day first.'); await calendar.add({ title: m.title, start: s.ms, end: localDay(m.end)?.ms, allDay: s.allDay, place: m.place, kind: m.kind, repeat: m.repeat, until: localDay(m.until)?.ms }); break; }
+    case 'event_remove': await calendar.remove(id, String(m.which ?? 'one')); break;
     case 'feed_add': await calendar.addFeed(m.name, m.url, m.kind); dash({ kind: 'note', text: 'Calendar linked.' }); break;
     case 'feed_kind': await calendar.setKind(id, String(m.to)); break;
     case 'feed_remove': await calendar.removeFeed(id); break;
@@ -3080,6 +3090,7 @@ async function onDash(m) {
     case 'routine_run': { const r = routines.getRoutine(id); if (r) await runRoutine(r); break; }
     case 'routine_delete': await routines.deleteRoutine(id); break;
     case 'routine_on': await routines.setRoutine(id, m.on === true); break;
+    case 'web_sort': await sortTabs(m); break;
     case 'browsing': browsing = m.on === true; return;
     case 'front': ui({ kind: 'dash_front', on: m.on === true }); return;
     case 'mode': await setMode(Object.hasOwn(MODES, m.mode) ? m.mode : null); break;
