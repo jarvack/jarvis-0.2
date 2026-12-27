@@ -29,6 +29,7 @@ export const SETTINGS = {
   replyTime: (v) => { const n = NUM(0.5, 6)(v); return n == null ? null : Math.round(n * 4) / 4; },
   // What wakes him, and what he calls them: lists of their own.
   wakeNames: (v) => cleanWakes(v), wakeBare: (v) => v === true, callMe: (v) => (Array.isArray(v) ? cleanCalls(v) : null), soonEnds: (v) => v === true, quickThink: (v) => v === true,
+  sarcasm: (v) => { const n = NUM(0, 100)(v); return n == null ? null : Math.round(n / 5) * 5; },
   // Speaking up by himself: how much, and between which hours.
   speakUp: (v) => (LEVELS.includes(v) ? v : null), upFrom: (v) => { const n = NUM(0, 23)(v); return n == null ? null : Math.round(n); }, upTo: (v) => { const n = NUM(1, 24)(v); return n == null ? null : Math.round(n); },
   duck: (v) => v === true, voiceId: (v) => v === true, voiceLoose: (v) => { const n = NUM(0, 100)(v); return n == null ? null : Math.round(n); },
@@ -54,12 +55,12 @@ export function createJarvisTools(d) {
       execute: async (a) => say(await d.saveRoutine(a)),
     },
     {
-      name: 'routines', description: 'List saved routines, or run, delete, or switch one on or off by name.',
+      name: 'routines', description: 'List, run, delete or switch routines on or off by name.',
       parameters: z.object({ action: z.enum(['list', 'run', 'delete', 'on', 'off']), name: z.string().max(60).optional() }),
       execute: async (a) => d.routines(a),
     },
     {
-      name: 'manage_list', description: "Named lists (groceries, packing, ideas), apart from reminders. add makes the list if it's new. items: text of each.",
+      name: 'manage_list', description: "Named lists (groceries, packing, ideas), apart from reminders. add makes the list if it's new.",
       parameters: z.object({ action: z.enum(['add', 'check', 'uncheck', 'remove', 'read', 'delete_list', 'clear_done']), list: z.string().max(60).optional(), items: z.array(z.string().max(200)).max(40).optional() }),
       execute: async (a) => d.lists(a),
     },
@@ -104,18 +105,18 @@ export function createJarvisTools(d) {
       execute: async (a) => d.edit(a),
     },
     {
-      name: 'protect', description: "This PC's antivirus (Microsoft Defender): status, a quick virus scan, or a scan of Downloads.",
+      name: 'protect', description: "This PC's antivirus: status, quick scan, or scan of Downloads.",
       parameters: z.object({ action: z.enum(['status', 'scan', 'scan_downloads']) }),
       execute: async (a) => d.protect(a),
     },
     {
-      name: 'weather', description: "Weather now, the next hours and 6 days, for their town or another place.",
+      name: 'weather', description: "Weather now, hourly and for 6 days: their town or another.",
       parameters: z.object({ place: z.string().max(80).optional() }),
       execute: async (a) => d.weather(a),
     },
     {
-      name: 'dashboard', description: "Open or close the full-screen dashboard, on a tab if given. element: a symbol or name to show in 3D on elements (or a compound there). world: live satellite globe, flown to place, with layers on.",
-      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'checks', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'phone', 'screens', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
+      name: 'dashboard', description: "Open or close the dashboard, on a tab if given. element: symbol or name in 3D on elements (or a compound). world: live satellite globe, flown to place, with layers.",
+      parameters: z.object({ on: z.boolean(), tab: z.enum(['home', 'school', 'calendar', 'checks', 'lists', 'mail', 'routines', 'world', 'globe', 'solar', 'elements', 'map', 'news', 'edit', 'watch', 'costs', 'protection', 'phone', 'screens', 'printer', 'settings']).optional(), element: z.string().max(40).optional(), place: z.string().max(80).optional(), layers: z.array(z.enum(['flights', 'ships', 'satellites', 'earthquakes', 'cameras', 'trains', 'traffic', 'weather', 'lightning', 'wind', 'cyclones', 'launches', 'wildfires', 'news'])).max(6).optional() }),
       execute: async (a) => d.dashboard(a),
     },
   ];

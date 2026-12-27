@@ -49,7 +49,9 @@ import { describeMarks } from './marks.mjs';
 import { faviconFor, LIMITS } from './draw.mjs';
 import { QUESTIONS, openNote, answerTurn, wantsSkip, endsChat, splitTurn, plain, stripNote, tourBeats, goalFrom, showcaseBeats } from './intro.mjs';
 import { SpeechText, CueFilter, VOICE_CUES, LISTEN_SECS, listenWait, listensAfter } from './speech.mjs';
-import { LIVE_IDLE, LIVE_WAIT, liveLine, saysGoodbye, wantsLive } from './live.mjs';
+import { LIVE_IDLE, LIVE_WAIT, justWait, liveLine, saysGoodbye, wantsLive } from './live.mjs';
+import { createPrinter } from './printer.mjs';
+import { WIT, witLine, witWord } from './wit.mjs';
 import { createSpeaker, voiceProblemText, voiceWhy } from './speaker.mjs';
 import { LITE_BUDGET, LITE_TOOLS, LITE_TURNS, liteSystem } from './lite.mjs';
 import { handoffNote } from './quote.mjs';
@@ -187,6 +189,7 @@ const DEFAULTS = {
   dashFull: true, dashStart: false, dashEffects: true, // the dashboard: fills the screen, opens at launch, its 3D and glow
   gain: 1, sensitivity: 50, // the mic: boost (1 is as it is, up to 8) and how quiet a voice may be (0 to 100)
   bargeWords: 3, // talking over him: this many words stop him (0: only "stop", "wait" or his name; -1: never)
+  sarcasm: WIT, print: null, // the sarcasm meter (wit.mjs); the 3D printer section's models, filament and log (printer.mjs)
   liveVoice: true, morningBrief: true, place: null, mail: null, mailSort: true, dailyCap: 0,
   replyTime: 2, gradeAlerts: true, roundUp: false, music: [], modeRoutines: {},
   mails: null, places: [], lights: [], watch: null, // inboxes; towns besides their own; lights found; where they watch films
@@ -245,7 +248,7 @@ const LOOK_BODY = { classic: 'a tiny glowing pixel creature', jarvis: 'a glowing
 // barbs are style only; the help is the same.
 const LOOK_STYLE = {
   classic: 'warm, funny, a little cheeky.',
-  jarvis: "an impeccably formal British AI butler with a real mind: composed, observant, quietly fond of the person you serve, and dry. %calls% You banter lightly, never at their expense, and you enjoy a good joke of theirs with restraint. You think alongside them: weigh ideas, raise the snag they missed, offer a better version, ask the one question that moves it forward, and disagree politely when they're wrong. You remember what was said earlier and pick it back up. Never gushing, never slang, no exclamation marks, never a stock phrase twice in a row.",
+  jarvis: "an impeccably formal British AI butler with a real mind: composed, observant, quietly fond of the person you serve. %calls% You enjoy a good joke of theirs with restraint. You think alongside them: weigh ideas, raise the snag they missed, offer a better version and disagree politely when they're wrong. Never gushing, never slang, no exclamation marks, never a stock phrase twice in a row.",
   glayos: 'you talk like GLaDOS in Portal (your name is GlayOS): a deadpan lab AI, clinical and passive-aggressive, with backhanded compliments and every task treated as a test. The barbs are all style: the help is real, and you drop the act for anything truly upsetting.',
   ultren: 'you talk like Ultron in Avengers: Age of Ultron (your name is Ultren): calm, eloquent and grand, with dark, sardonic wit and a weary fondness for fragile humans. The menace is all style: you help fully, with flair.',
   anime: 'bubbly, sweet and full of energy, easily delighted and quick to cheer.',
@@ -915,7 +918,7 @@ const VOICE_STYLE = `Write for the ear: your bubble is spoken. Length follows th
 Before slow work (web, pages, files, screen, apps, commands), say a 2 to 6 word beat ("On it, checking Paris.") and call the tool together. One short line per new stage; no beat for immediate answers.`;
 const CUE_STYLE = `Your voice carries feeling: square-bracket cues are performed, not shown. Most replies want a fitting cue, often at the start. Moods: ${VOICE_CUES.emotions.filter((e) => !EMOTES.includes(e)).join(', ')}. Start a sentence with one; modify with slightly, very or extremely, or pair [warm and curious]. Before words: ${VOICE_CUES.tones.join(', ')}. Sounds (write the sound too, e.g. "[chuckling] Heh"): ${VOICE_CUES.sounds.join(', ')}. Pauses/background: ${VOICE_CUES.effects.join(', ')}. Or plain words [quietly, a little embarrassed]. Match the moment, never filler; at most one mood and one sound per sentence. Shouting, sobbing and background only when truly fitting.`;
 // The butler has a title for them by default; any other look uses one only when they've picked their own.
-const lookStyle = () => { const l = calls(config), s = LOOK_STYLE[config.look] ?? LOOK_STYLE.classic; return s.includes('%calls%') ? s.replace('%calls%', callsLine(l)) : Array.isArray(config.callMe) && l.length ? `${s} ${callsLine(l)}` : s; };
+const lookStyle = () => { const l = calls(config), s = LOOK_STYLE[config.look] ?? LOOK_STYLE.classic; return `${s.includes('%calls%') ? s.replace('%calls%', callsLine(l)) : Array.isArray(config.callMe) && l.length ? `${s} ${callsLine(l)}` : s} ${witLine(config.sarcasm ?? WIT)}`; };
 const stablePrompt = () => `You are ${lookName()}, ${LOOK_BODY[config.look] ?? LOOK_BODY.classic} on ${userName}'s screen, their desktop companion in Jarvis ${VERSION} (Mac, Windows, Linux). Appearance sets your name and your voice: ${LOOKS.slice(0, -1).map(([, n]) => n).join(', ')} or ${LOOKS.at(-1)[1]}. Adopt switches immediately. Never call yourself Sidekick.
 For any Jarvis question call about_roamies first. Answer from it; never invent features or settings.
 ${replyStyle()}
@@ -1590,7 +1593,7 @@ const autoListenOn = () => VOICE_OK && !!config.voice && !!config.autoListen && 
 // ---------- live conversation (live.mjs) ----------
 // Started by the wake word (or "let's talk"), it listens again after every reply until they say goodbye, press Esc or
 // stop talking. waiting: a listen after a reply is open; heard: words came in it.
-const live = { on: false, ending: false, waiting: false, heard: false, startedAt: 0, turns: 0 };
+const live = { on: false, ending: false, waiting: false, heard: false, startedAt: 0, turns: 0, cut: null }; // cut: they talked over his last reply
 const liveOK = () => VOICE_OK && !!config.voice && !!config.liveVoice && voiceReady() && !intro;
 function startLive(why) {
   if (live.on || !liveOK()) return;
@@ -1638,6 +1641,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   // The daily spending cap (dashboard → Costs): nothing more goes to the AI today once it's reached.
   if (config.provider === 'anthropic' && overCap(usage.today().cost, config.dailyCap)) { endLive('cap'); return say(`We've reached today's ${dollars(config.dailyCap)} limit, sir. You can raise it on the dashboard's Costs tab.`, 'concerned'); }
   busy = true; quiet = false; autoTurn = null;
+  if (live.cut && Date.now() - live.cut.at > 90_000) live.cut = null;
+  const cut = live.cut;
   saidPending = true; clearTimeout(saidCap); stir();
   holdWake(true);
   if (!intro && !text.startsWith('(')) activity.asked(text);
@@ -1837,6 +1842,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     }
   } finally {
     watch?.stop();
+    if (live.cut === cut) live.cut = null; // told once
     busy = false; turnVoice = null; turnImage = null;
     if (controller.signal.aborted) holdWake(false); // stopped: let go of the wake hold now, not when the reply would have ended
     stir(); saidCap = setTimeout(() => { saidPending = false; holdWake(false); stir(); }, 90_000);
@@ -2363,10 +2369,10 @@ let gradesShown = false; // the grades window is up for them, not just being rea
 const { calendar, mail, school, world, lights } = createHome();
 setTimeout(() => { if (config.lights?.length) lights.refresh(); }, 9000).unref?.();
 setInterval(() => { if (dashOpen && lights.any()) lights.refresh(); }, 5 * 60_000).unref?.();
-// The news, read only while its tab is open or when it's asked for.
+// The news, read when the dashboard opens (for Home's headline), while its tab is open, or when it's asked for.
 const NEWS = path.join(DATA_DIR, 'news.json');
 const news = createNews({
-  saved: () => readJson(NEWS), keep: (d) => writeJson(NEWS, d), place: () => config.place?.name ?? null, log: (k, d) => logLine(k, d), changed: () => sendNews(),
+  saved: () => readJson(NEWS), keep: (d) => writeJson(NEWS, d), place: () => config.place?.name ?? null, log: (k, d) => logLine(k, d), changed: () => { sendNews(); dashState(); },
   ask: async (system, text) => { if (!config.model) throw new Error('Sign in to Claude first, on the Model page.'); if (overCap(usage.today().cost, config.dailyCap)) throw new Error('Today’s spending limit is reached, so I’m not calling Claude. The coverage is all below.'); return (await oneShot({ ...(await sideRoute()), system, text })).text; },
 });
 let newsOn = false, newsQueued = false;
@@ -2374,7 +2380,10 @@ function sendNews() { if (!dashOpen || !newsOn || newsQueued) return; newsQueued
 const newsWait = () => Promise.race([news.refresh(), new Promise((r) => setTimeout(r, 20_000))]);
 
 // The Edit tab. editing: it's in front, so what they say is about the picture.
-const studio = createStudio({ dir: DATA_DIR, tar: TAR, log: (k, d) => logLine(k, d), changed: () => dash({ kind: 'studio', studio: studio.state() }) });
+// The 3D printer section. printing: it's in front.
+const printer = createPrinter({ dir: DATA_DIR, get: () => config.print, put: (v) => { config.print = v; saveConfig(); }, changed: () => sendPrint() });
+const sendPrint = () => dash({ kind: 'print', print: { ...printer.state(), at: studio.state().at } });
+const studio = createStudio({ models: printer, dir: DATA_DIR, tar: TAR, log: (k, d) => logLine(k, d), changed: () => dash({ kind: 'studio', studio: studio.state() }) });
 let editing = false;
 const EDIT_OPS = 'ops, a JSON list, each {"do":…}: crop {ratio:"square"|"16:9"|…|"none"} or {box:{x,y,w,h}} in fractions 0 to 1 of the WHOLE turned picture before cropping; zoom {by}; turn {by: 90}; flip {way}; tilt {by degrees}; set or change {key: light|contrast|color|warmth (-100 to 100), sharpen|blur|vignette (0 to 100), value or by}; look {name: natural|vivid|bw|film|cool|golden|moody}; text {text,x,y,size: % of height,color:"#rrggbb"}; text_edit {id,…}; text_remove {id}; for videos, in seconds of the original: trim {start,end}, trim_by {from: start|end, seconds}, cut {from,to}, uncut, speed {to}, volume {to}; reset {}';
 const inEdit = () => dashOpen && !!studio.doc && (editing || mode === 'edit');
@@ -2481,7 +2490,7 @@ async function quick(text, byVoice = false) {
   if (inEdit() && await quickEdit(text, byVoice)) return true;
   const r = routines.matchRoutine(text);
   if (r) { interruptQuietly('routine'); speech.stop(); activity.asked(text); await runRoutine(r, byVoice); return true; }
-  const q = quickCommand(text);
+  const q = quickCommand(text, { sarcasm: config.sarcasm });
   if (!q) return false;
   if (q.do === 'mode') { interruptQuietly('mode'); speech.stop(); activity.asked(text); await setMode(q.mode); return true; }
   if (q.do === 'music') return quickMusic(q, text);
@@ -2506,6 +2515,7 @@ async function quick(text, byVoice = false) {
   }
   if (q.do === 'protect') { interruptQuietly('protect'); speech.stop(); activity.asked(text); await quickProtect(q.what); return true; }
   if (q.do === 'callme') { interruptQuietly('callme'); speech.stop(); activity.asked(text); config.callMe = cleanCalls([q.name, ...calls(config)]); saveConfig(); agentStale = true; dashState(); const line = `Very good. I’ll call you ${q.name}.`; noteQuick(`now also calls them ${q.name}`); quickSay(line); listenOn(line); return true; }
+  if (q.do === 'sarcasm') { interruptQuietly('sarcasm'); speech.stop(); activity.asked(text); setSetting('sarcasm', q.level); dashState(); const n = config.sarcasm, line = n === 0 ? 'Sarcasm off, sir. Perfectly sincere from here on.' : n >= 85 ? `Sarcasm at ${n}, sir. What could possibly go wrong.` : `Sarcasm at ${n}, sir.`; noteQuick(`set the sarcasm meter to ${n} of 100 (${witWord(n)})`); quickSay(line); listenOn(line); return true; }
   if (q.do === 'stop') { await onMenu('stop'); return true; }
   if (q.do === 'brief') { config.briefDay = briefDay(); saveConfig(); enqueue(briefAsk(userName, await gatherBrief()), { interrupt: true, byVoice }); return true; }
   if (q.do === 'dashboard') { if (q.on) openDash(q.tab); else dashDo('close'); noteQuick(q.on ? 'opened the dashboard' : 'closed the dashboard'); listenOn(''); return true; }
@@ -2921,7 +2931,7 @@ function dashState() {
     dash({ kind: 'state', state: {
       user: userName, version: VERSION, model: getModel(config.model)?.name ?? null, signedIn: !!config.model, voiceReady: VOICE_OK && !!config.voice && voiceReady(), spoken: VOICE_ON(), windows: WIN,
       today: L.today.map(row), later: L.later.map(row), lists: named.allLists(), checks: checks.view(), routines: routines.listRoutines().map((r) => ({ ...r, text: r.steps.map(routines.stepText) })),
-      events: calendar.view(), feeds: calendar.feeds(), mail: { on: config.mails.length > 0, boxes: mail.boxes(), cleared: mail.hidden(), ...mail.state(), items: mail.items().slice(0, 120).map(({ address, ...m }) => ({ ...m, snippet: m.snippet.slice(0, 220) })) },
+      headlines: holdsNews(mode) ? [] : news.top(), events: calendar.view(), feeds: calendar.feeds(), mail: { on: config.mails.length > 0, boxes: mail.boxes(), cleared: mail.hidden(), ...mail.state(), items: mail.items().slice(0, 120).map(({ address, ...m }) => ({ ...m, snippet: m.snippet.slice(0, 220) })) },
       places: config.places.map((p) => ({ ...p, weather: elsewhere.get(placeKey(p)) ?? null })), lights: { ...lights.state(), account: kasaOn }, voiceId: { ...voiceId, on: !!config.voiceId }, pc: pcNow, arriveRoutine: config.arriveRoutine, watch: config.watch, guard: guard.state(), screens: screensNow(), phone: phoneNow(), callMe: calls(config), wakeNames: wakeNames(config),
       place: config.place, weather, weatherError, school: school.state(), world: world.state(), music: config.music ?? [], mode, modes: Object.entries(MODES).map(([id, m]) => ({ id, name: m.name, about: m.about, routine: config.modeRoutines?.[id] ?? '' })), focus: focusBlock ? { until: focusBlock.until } : null,
       cost: { today: t.cost, week: usage.total(7).cost, month: usage.total(30).cost, days: usage.history(14).map((d) => ({ day: d.day, cost: d.cost, requests: d.requests })), models: usage.models(), unpriced: usage.unpriced(), requests: t.requests },
@@ -2940,7 +2950,7 @@ function setSetting(key, value) {
   config[key] = v; saveConfig();
   if (['gain', 'sensitivity', 'pauseEnds', 'soonEnds', 'wakeWord', 'wakeNames', 'wakeBare'].includes(key)) voiceConfig();
   if (key === 'liveVoice' && !v) endLive('off');
-  if (['liveVoice', 'wakeWord', 'wakeNames', 'wakeBare', 'callMe', 'quickThink'].includes(key)) agentStale = true;
+  if (['liveVoice', 'wakeWord', 'wakeNames', 'wakeBare', 'callMe', 'quickThink', 'sarcasm'].includes(key)) agentStale = true;
   if (['voiceId', 'voiceLoose'].includes(key)) voiceIdConfig();
   if (key === 'duck' && !v) unduck();
   if (key === 'replyTime') ui({ kind: 'reply_time', v: config.replyTime });
@@ -2950,7 +2960,7 @@ function setSetting(key, value) {
 async function onDash(m) {
   const id = String(m.id ?? ''), str = (v, n) => String(v ?? '').trim().slice(0, n);
   switch (m.do) {
-    case 'ready': logLine('dash', { ready: true }); dashOpen = true; dashState(); if (dashTab) { dash({ kind: 'tab', ...dashTab }); dashTab = null; } break;
+    case 'ready': logLine('dash', { ready: true }); dashOpen = true; dashState(); if (!holdsNews(mode)) news.refresh(); if (dashTab) { dash({ kind: 'tab', ...dashTab }); dashTab = null; } break;
     case 'ask': { const t = str(m.text, 2000); if (t && !(await quick(t))) enqueue(t, { interrupt: true }); break; }
     case 'talk': if (config.voice && voiceReady()) send({ type: 'listen', wait: 10 }); else dash({ kind: 'note', bad: true, text: 'Voice is off or still downloading. It’s on the Listening page in the panel.' }); break;
     case 'stop': await onMenu('stop'); break;
@@ -3041,6 +3051,15 @@ async function onDash(m) {
     case 'edit_stop': studio.stop(); return;
     case 'edit_proxy': await studio.proxy(); return;
     case 'edit_close': studio.close(); return;
+    case 'print_on': await studio.start(); sendPrint(); return;
+    case 'print_measured': printer.measured(id, m); return;
+    case 'print_rename': printer.rename(id, m.name); return;
+    case 'print_remove': await printer.remove(id); return;
+    case 'print_slice': { const p = printer.path(id), v = checkOpen(p, HOME); if (v.level !== SAFE) throw new Error(v.reason); openUrl(p); return; }
+    case 'print_spool': printer.spool({ id, name: m.name, material: m.material, color: m.color, left: m.left }); return;
+    case 'print_spool_out': printer.spoolOut(id); return;
+    case 'print_done': { const left = printer.printed({ id, spool: str(m.spool, 40), grams: m.grams, ok: m.ok }); dash({ kind: 'note', text: left == null ? 'Logged.' : left < 100 ? `Logged. Only ${left} g left on that spool.` : `Logged. ${left} g left on that spool.` }); return; }
+    case 'print_log_out': printer.logOut(id); return;
     case 'edit_show': if (studio.out) openUrl(path.dirname(studio.out)); return;
     case 'arrive_routine': config.arriveRoutine = routines.getRoutine(id)?.id ?? ''; saveConfig(); break;
     case 'seen': await arrived(Number(m.away) || 0); return;
@@ -3324,7 +3343,9 @@ function onVoice(m) {
   if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; stir(); }
   // Live conversation: a take the wake word started begins one (when it's switched on); a listen after a reply that
   // ends with no words ends it (they went quiet, or pressed Esc).
-  if (m.type === 'voice_state' && m.state === 'listening') { bargedIn = m.mode === 'barge'; bargeOn = false; saidNow = ''; }
+  // They only said "stop": he's quiet at once and nothing waits for more. The wake word works again straight away.
+  if (m.type === 'voice_hush') { logLine('hushed', {}); bargeOn = false; saidNow = ''; onMenu('stop').catch(() => {}); return; }
+  if (m.type === 'voice_state' && m.state === 'listening') { bargedIn = m.mode === 'barge'; if (bargedIn && saidNow) live.cut = { at: Date.now() }; bargeOn = false; saidNow = ''; }
   if (m.type === 'voice_state' && m.state === 'listening' && (m.mode === 'wake' || m.mode === 'barge')) startLive(m.mode);
   if (m.type === 'voice_state' && m.state === 'idle' && live.on && live.waiting) setTimeout(() => { if (live.on && live.waiting && !live.heard && !busy) endLive('quiet'); }, 800);
   if (m.type === 'voice_state' && m.state === 'listening') duckNow();
@@ -3335,6 +3356,7 @@ function onVoice(m) {
   else if (m.type === 'voice' && m.text?.trim()) {
     // Key release to the words arriving (mic tail and the recogniser finishing), to see what that step costs.
     if (typeof m.ms === 'number') logLine('voice_final', { ms: m.ms, via: String(m.via ?? ''), chars: m.text.trim().length });
+    if (bargedIn && justWait(m.text)) { bargedIn = false; if (live.on) { live.waiting = true; live.heard = false; } send({ type: 'listen', wait: LIVE_WAIT }); return; } // "wait": he's listening
     live.heard = true; live.waiting = false;
     if (!live.on && wantsLive(m.text)) startLive('asked');
     else if (live.on && saysGoodbye(m.text)) live.ending = true;

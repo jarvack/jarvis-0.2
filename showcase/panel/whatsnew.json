@@ -1,6 +1,37 @@
 {
   "updates": [
     {
+      "version": "0.11.0",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "kind": "new",
+          "title": "A whole new look",
+          "text": "Dark glass on every tab, your logo throughout, and a living mind in the middle of Home."
+        },
+        {
+          "kind": "new",
+          "title": "Move things around",
+          "text": "Drag the sheets on Home wherever you like. The one he’s talking about comes forward."
+        },
+        {
+          "kind": "new",
+          "title": "3D printer",
+          "text": "Bring in a model, turn it round, open it in your slicer, and keep count of filament."
+        },
+        {
+          "kind": "new",
+          "title": "Sarcasm meter",
+          "text": "Under Settings, Personality. Or say “Set your sarcasm to 70.”"
+        },
+        {
+          "kind": "improved",
+          "title": "Stopping and interrupting",
+          "text": "“Stop” now just stops him. “Wait” and he listens. Cut in and he picks up from there."
+        }
+      ]
+    },
+    {
       "version": "0.10.0",
       "date": "2026-12-26",
       "items": [
@@ -1581,42 +1612,6 @@
           "kind": "new",
           "title": "Jarvis on Linux (beta)",
           "text": "I brought Jarvis to Linux, voice and all. It works on X11 and Wayland."
-        }
-      ]
-    },
-    {
-      "version": "0.1.32",
-      "date": "2026-11-10",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Watch it work",
-          "text": "Your Jarvis now hops along with the cursor while it works in other apps."
-        },
-        {
-          "kind": "new",
-          "title": "Allow buttons",
-          "text": "Before Jarvis does something risky, you get Allow and Don't allow buttons."
-        },
-        {
-          "kind": "new",
-          "title": "Keep talking, hands-free",
-          "text": "After a reply, Jarvis keeps listening for a moment so you can just carry on."
-        },
-        {
-          "kind": "fixed",
-          "title": "Esc clears drawings",
-          "text": "Pressing Esc with drawings on screen now does what you'd expect."
-        },
-        {
-          "kind": "fixed",
-          "title": "Keys go to the right app",
-          "text": "Keys Jarvis presses no longer land in some other app by mistake."
-        },
-        {
-          "kind": "fixed",
-          "title": "Window outlines line up",
-          "text": "The frame Jarvis draws around a window now sits right on its edges."
         }
       ]
     }

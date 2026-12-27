@@ -21,7 +21,7 @@ export const STYLE = {
     { id: 'line', type: 'line', source: 'omt', 'source-layer': 'boundary', filter: ['<=', ['get', 'admin_level'], 6], paint: { 'line-color': '#5aa8cc', 'line-width': 1, 'line-dasharray': [4, 3], 'line-opacity': 0.6 } },
     { id: 'buildings', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13, paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#0f4163', 12, '#1a6f9e', 60, '#58c6f2'], 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.82 } },
     text('roads', 'transportation_name', null, by(12, 10, 18, 15), '#a7d8ee', { 'symbol-placement': 'line' }), text('waters', 'water_name', null, 12, '#6fb4dc'),
-    text('spots', 'poi', ['all', ['<=', ['coalesce', ['get', 'rank'], 99], 25], ['has', 'name']], 12, '#ffd9a0', { 'text-anchor': 'top', 'text-max-width': 8 }), text('towns', 'place', is('city', 'town', 'village', 'suburb', 'hamlet', 'neighbourhood'), by(6, 11, 14, 19), '#eafaff'),
+    text('spots', 'poi', ['all', ['<=', ['coalesce', ['get', 'rank'], 99], 25], ['has', 'name']], 12, '#d6efff', { 'text-anchor': 'top', 'text-max-width': 8 }), text('towns', 'place', is('city', 'town', 'village', 'suburb', 'hamlet', 'neighbourhood'), by(6, 11, 14, 19), '#eafaff'),
   ],
 };
 let ready = null;

@@ -46,6 +46,17 @@ fn echo(heard: &[String], said: &[String]) -> Vec<bool> {
 
 const STOP: &[&str] = &["stop", "jarvis", "wait", "enough", "quiet", "pause", "silence"];
 
+/// Words that only ask him to be quiet, and ones that can come with them ("okay, stop", "Jarvis stop please").
+const HUSH: &[&str] = &["stop", "enough", "quiet", "silence", "cancel", "hush", "shush"];
+const FILLER: &[&str] = &["jarvis", "ok", "okay", "please", "now", "hey", "just", "be", "thats", "thank", "thanks", "you", "sir", "it", "alright", "talking", "no", "shut", "up"];
+
+/// All they said was to stop: nothing is left to listen for. ("Wait" and his name mean they're about to say something.)
+pub fn only_stop(said: &str) -> bool {
+    let t = tokens(said);
+    let told = t.iter().any(|w| HUSH.contains(&w.as_str())) || t.windows(2).any(|w| w[0] == "shut" && w[1] == "up");
+    told && t.len() <= 6 && t.iter().all(|w| HUSH.contains(&w.as_str()) || FILLER.contains(&w.as_str()))
+}
+
 /// Where in the heard words someone else starts talking for `need` words in a row, or says a stop word. `need` 0: only a
 /// stop word counts.
 pub fn starts(heard: &str, said: &str, need: usize) -> Option<usize> {
@@ -114,6 +125,16 @@ mod tests {
         assert_eq!(starts("jarvis", SAID, 0), Some(0));
         assert_eq!(starts("tell me about something else please", SAID, 0), None, "0: stop words only");
         assert_eq!(starts("please wait a moment", "One moment, please wait a moment.", 0), None, "his own wait");
+    }
+
+    #[test]
+    fn being_told_to_stop_is_all_there_is_to_it() {
+        for t in ["stop", "Stop.", "okay stop", "Jarvis, stop please", "that's enough", "be quiet", "shut up", "stop stop stop", "no stop talking"] {
+            assert!(only_stop(t), "{t}");
+        }
+        for t in ["", "wait", "jarvis", "okay", "thank you", "stop the music", "stop what about friday", "how do I stop a nosebleed", "that's enough milk"] {
+            assert!(!only_stop(t), "{t}");
+        }
     }
 
     #[test]

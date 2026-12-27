@@ -2,6 +2,7 @@
 // left"), the dashboard, music and volume (music.mjs), modes (modes.mjs), the world view (world.mjs), what's under the
 // mouse, and stop. Only whole, plain commands count; anything longer goes to the AI as usual, and so
 // does a window command when no such window is open.
+import { witCommand } from './wit.mjs';
 import { checkCommand } from './checks.mjs';
 import { callCommand } from './address.mjs';
 import { lightCommand } from './kasa.mjs';
@@ -46,13 +47,14 @@ function apps(text) {
 
 // Its own tabs, by what people call them.
 export const TABS = { home: 'home', main: 'home', calendar: 'calendar', schedule: 'calendar', lists: 'lists', list: 'lists', checks: 'checks', 'weekly checks': 'checks', workouts: 'checks', 'gym chart': 'checks', reminders: 'lists', 'to do list': 'lists', screens: 'screens', phone: 'phone', 'phone settings': 'phone', protection: 'protection', security: 'protection', antivirus: 'protection', email: 'mail', emails: 'mail', mail: 'mail', inbox: 'mail', routines: 'routines', routine: 'routines', globe: 'globe', earth: 'globe', world: 'globe', 'solar system': 'solar', planets: 'solar', space: 'solar', elements: 'elements', 'periodic table': 'elements', element: 'elements', compounds: 'elements', molecules: 'elements', map: 'map', 'town map': 'map', "god's eye view": 'world', "god's eye": 'world', 'gods eye view': 'world', 'gods eye': 'world', 'world view': 'world', satellite: 'world',
+  printer: 'printer', '3d printer': 'printer', '3d printing': 'printer', '3d models': 'printer', filament: 'printer',
   school: 'school', grades: 'school', grade: 'school', 'report card': 'school', classes: 'school', homework: 'school', assignments: 'school', canvas: 'school', 'to do': 'lists', costs: 'costs', news: 'news', headlines: 'news', 'the news': 'news', edit: 'edit', editor: 'edit', 'photo editor': 'edit', 'video editor': 'edit', watch: 'watch', movies: 'watch', movie: 'watch', shows: 'watch', cost: 'costs', spending: 'costs', settings: 'settings' };
 
 // "Explain this": what the mouse is on. "That" is left out: it's usually the last thing talked about.
 const POINTED = /^(?:(?:explain|describe|define|translate|summari[sz]e|solve|check) this(?: (?:thing|button|part|word|sentence|paragraph|question|problem|equation|error|message|picture|image|graph|chart|setting|icon|page|here|to me|for me|in simple terms|simply)){0,2}|what(?:'s| is) this(?: (?:thing|button|word|error|icon|setting|symbol|graph|here))?(?: (?:here|do|for|mean))?|what does this(?: (?:button|word|error|icon|setting|symbol|sentence|thing))? (?:do|mean|say)|(?:read|help me with) this(?: (?:to me|out loud|question|problem|one))?|what am i (?:pointing at|looking at|hovering over)|what(?:'s| is) under (?:my|the) (?:mouse|cursor|pointer))$/;
 
 /** What was said → { do: 'window', action, apps } | { do: 'dashboard', … } | { do: 'stop' } | { do: 'brief' }, or null. */
-export function quickCommand(text) {
+export function quickCommand(text, { sarcasm } = {}) {
   const t = plain(text);
   if (!t || t.length > 90) return null;
   if (POINTED.test(t)) return { do: 'point' };
@@ -68,6 +70,8 @@ export function quickCommand(text) {
   if (m && Object.hasOwn(TABS, m[1])) return { do: 'dashboard', on: true, tab: TABS[m[1]] };
   if (/^(?:look at this|(?:what|who) (?:am i|do i have) (?:holding|in my hand|wearing)(?: up)?|what(?:'s| is) (?:this )?in my hand|read what i'm holding|what do you see|can you see (?:me|this)|look at me|how do i look)$/.test(t)) return { do: 'eyes' };
   if (/^(?:learn|retest|relearn|reset|train) my voice$/.test(t)) return { do: 'learn' };
+  const wit = witCommand(t, sarcasm);
+  if (wit != null) return { do: 'sarcasm', level: wit };
   const name = callCommand(t);
   if (name) return { do: 'callme', name: name[0].toUpperCase() + name.slice(1) };
   const more = protectCommand(t) ?? lightCommand(t) ?? modeCommand(t) ?? musicCommand(t) ?? worldCommand(t) ?? checkCommand(t);

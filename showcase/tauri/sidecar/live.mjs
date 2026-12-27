@@ -18,8 +18,15 @@ export const wantsLive = (text) => START.test(clean(text));
 const END = /^(?:(?:ok|okay|alright|right|thanks|thank you|cool|great|perfect|awesome|nice|that's it|yeah|yes|no|nope)\s+)*(?:bye|goodbye|good bye|bye bye|see you|see ya|see you later|talk later|talk to you later|later|that's all|that's all for now|that's it for now|that's everything|i'm done|we're done|done for now|end (?:the )?(?:conversation|chat|live mode)|stop (?:talking|listening|live mode)|exit live mode|good night|goodnight|cheers)(?:\s+(?:for now|then|now|thanks|thank you|bye|buddy|jarvis|mate))*$/;
 export const saysGoodbye = (text) => END.test(clean(text));
 
+// Cutting in with only "wait", "hold on" or his name: they're about to say something, so he goes quiet and keeps listening.
+const WAIT = /^(?:(?:hey|ok|okay|no|jarvis|sorry|oh)\s+)*(?:wait|hold on|hang on|one (?:sec|second|moment|minute)|just a (?:sec|second|moment|minute)|pause|jarvis|excuse me|sorry)(?:\s+(?:wait|jarvis|please|a (?:sec|second|moment|minute)|sir))*$/;
+export const justWait = (text) => WAIT.test(clean(text));
+
+/** He was talked over: what he says next picks up from there. */
+export const cutLine = (cut) => (cut ? '- They cut in while you were talking and may not have heard the rest. Answer what they say now, without starting your last reply again. If they ask you to go on, carry on from about where you were.\n' : '');
+
 /** The live-state line while a live conversation is on (empty otherwise). */
 export function liveLine(live) {
-  if (!live?.on) return '';
-  return `- Live conversation: on. You're talking out loud with them, back and forth, and your words aren't shown on screen, only heard. Talk like a person, not a report: react to what they just said, build on it, and ask back when it fits. A quick remark gets a line or two; a real question, an idea they're working through or something worth explaining gets the few more sentences it needs. Cards and drawings still help when something is easier to see. No lists or markdown in what you say.${live.ending ? ' They just said goodbye: say a short, warm goodbye and nothing else.' : ''}\n`;
+  if (!live?.on) return cutLine(live?.cut);
+  return `${cutLine(live.cut)}- Live conversation: on. You're talking out loud with them, back and forth, and your words aren't shown on screen, only heard. Talk like a person, not a report: react to what they just said, build on it, and ask back when it fits. A quick remark gets a line or two; a real question, an idea they're working through or something worth explaining gets the few more sentences it needs. Cards and drawings still help when something is easier to see. No lists or markdown in what you say.${live.ending ? ' They just said goodbye: say a short, warm goodbye and nothing else.' : ''}\n`;
 }

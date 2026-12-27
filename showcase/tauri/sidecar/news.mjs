@@ -170,6 +170,8 @@ export function createNews({ saved = () => ({}), keep = () => {}, place = () => 
       const list = all.filter((s) => !s.articles.some((a) => gone.has(a.url))).slice(0, 150).map((s) => ({ ...s, read: read.has(s.id), comparing: comparing.has(s.id), articles: s.articles.slice(0, 40).map(({ home, by, topic, ...a }) => ({ ...a, text: a.text.slice(0, 260), side: sideOf(a.lean), charged: charged(a.title) })) }));
       return { at, busy: !!busy, error, stories: list, follows: d.follows, local: d.local !== false, topics: Object.fromEntries(Object.entries(TOPICS).map(([k, v]) => [k, v.name])), leans: LEANS, rated: RATED, canAsk: !!ask, answering: answering(), outlets: OUTLETS.map((o) => ({ id: o.id, name: o.name, lean: o.lean, side: sideOf(o.lean), charged: wording.get(o.id) ?? null, ...(health.get(o.id) ?? { ok: null }) })) };
     },
+    /** The headlines on Home: the first few not opened or hidden. */
+    top(n = 2) { const gone = new Set([...d.hidden]), read = new Set(d.read); return all.filter((s) => !read.has(s.id) && !s.articles.some((a) => gone.has(a.url))).slice(0, n).map((s) => ({ id: s.id, title: s.title, size: s.size, at: s.at })); },
     /** For the AI, in a few lines: what happened and who's reporting it, with no side taken. */
     text(topic = null, n = 8) {
       const l = all.filter((s) => !topic || s.topics.some((t) => t.toLowerCase() === topic.toLowerCase() || TOPICS[t]?.name.toLowerCase() === topic.toLowerCase()) || s.title.toLowerCase().includes(topic.toLowerCase())).slice(0, n); if (!l.length) return error ?? (topic ? `Nothing on ${topic} in the last two days.` : 'No news yet.');

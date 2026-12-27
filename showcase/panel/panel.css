@@ -1,15 +1,21 @@
-/* Companion shares the setup guide's fonts and LED palette. */
+/* The panel by the tray: the dashboard's dark glass and lettering, on the setup guide's parts. */
+@font-face { font-family: Saira; src: url("../dashboard/fonts/saira-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: Saira; src: url("../dashboard/fonts/saira-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: Saira; src: url("../dashboard/fonts/saira-600.woff2") format("woff2"); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: Michroma; src: url("../dashboard/fonts/michroma.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
+  --mono: Saira, "Roamies Arabic", "Segoe UI", system-ui, sans-serif; --display: Michroma, Saira, "Segoe UI", sans-serif;
+  --ink: #f0f8ff; --ink-2: #b9d6ec; --accent: #7fd4ff; --accent-hi: #c4ecff; --accent-lo: #4a93c4; --accent-ink: #04172b; --danger: #ff9fab;
   --gut: 22px; --step: 12px; --group: 24px;
-  --t-head: 1rem; --t-body: .875rem; --t-small: .8125rem;
-  --bg: oklch(20% .022 232); --rail: oklch(18% .019 232);
-  --panel: oklch(27% .027 232); --hover: oklch(32% .032 232);
-  --line: oklch(32% .023 232); --ink-3: oklch(75% .028 232);
-  --line-hi: oklch(63% .059 232); --selected: oklch(30% .047 232);
-  --mark: #1e333e;
-  --removed: #12252f;
-  --fresh: #0a1e29;
-  --confirm-blink: #ff8a78;
+  --t-head: 1.0625rem; --t-body: 1rem; --t-small: .9rem;
+  --bg: #061221; --rail: #040d19;
+  --panel: #0c1f34; --hover: #12304c;
+  --line: #16324c; --ink-3: #8fb3cf;
+  --line-hi: #4a93c4; --selected: #15395a;
+  --mark: #14304a;
+  --removed: #0a1b2e;
+  --fresh: #081a2d;
+  --confirm-blink: #ff8b9a;
   --thumb-light: rgba(116, 217, 254, 0.6);
   --clear: transparent; --radius: 8px;
   /* Motion: the CRT switch-on when it opens, and the switch-off when it closes (main.rs waits --shut). */
@@ -18,7 +24,7 @@
 /* The window is transparent and so is the page; the frame is its own box (a body background would be
    painted across the whole window), so the panel can switch on and off as its own shape. */
 html, body { height: 100%; background: var(--clear); color: var(--ink); }
-body { font-size: var(--t-body); letter-spacing: -.025em; }
+body { font-size: var(--t-body); letter-spacing: 0; }
 .frame {
   position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden;
   background: var(--bg); color: var(--ink); overflow-wrap: anywhere;

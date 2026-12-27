@@ -10,6 +10,8 @@ import { phoneView } from './phone.js';
 import { checksView } from './checks.js';
 import { guardView } from './guard.js';
 import { watchView } from './watch.js';
+import { homeView } from './home.js';
+import { printView } from './print.js';
 import { camera } from './camera.js';
 
 const invoke = window.__TAURI__?.core?.invoke ?? (async () => {});
@@ -34,12 +36,12 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const money = (n) => (n > 0 && n < 0.01 ? '<1¢' : `$${(n ?? 0).toFixed(2)}`);
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const since = (ms) => (Date.now() - ms < 60_000 ? 'just now' : `${ago(ms)} ago`);
-const HUES = ['#6fdcff', '#ffc46b', '#7ff0b8', '#b7a4ff', '#ff9d94', '#8fb8ff', '#e9e27a'];
+const HUES = ['#7fd4ff', '#f0f8ff', '#5fe0c8', '#b7a4ff', '#5b8cff', '#8fb8d8', '#a5f0ff'];
 const hueOf = (source) => (source === 'Jarvis' ? HUES[0] : HUES[1 + Math.max(0, (state?.feeds ?? []).findIndex((f) => f.name === source)) % 6]);
 
 let state = null, tab = 'home', scenes = null, noGL = false;
 // Tabs as people see them, each with the views in it. A group with more than one shows them in a second row.
-const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'checks', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'phone', 'screens', 'costs']]];
+const GROUPS = [['home', 'Home', ['home']], ['school', 'School', ['school']], ['planner', 'Planner', ['calendar', 'checks', 'lists']], ['mail', 'Email', ['mail']], ['news', 'News', ['news']], ['routines', 'Routines', ['routines']], ['worlds', 'World', ['world', 'globe', 'map']], ['science', 'Science', ['elements', 'solar']], ['watch', 'Watch', ['watch']], ['edit', 'Edit', ['edit']], ['printer', 'Printer', ['printer']], ['protection', 'Protection', ['protection']], ['settings', 'Settings', ['settings', 'phone', 'screens', 'costs']]];
 const NAMES = { calendar: 'Calendar', checks: 'Weekly checks', lists: 'Lists', world: 'God’s Eye View', globe: 'World map', map: 'My town', elements: 'Elements', solar: 'Solar system', settings: 'Settings', costs: 'Costs', screens: 'Screens', phone: 'Phone' };
 const groupOf = (id) => GROUPS.find(([, , v]) => v.includes(id)), lastIn = {};
 const views = {}; // id → { root, update(state), enter(arg), leave() }
@@ -54,7 +56,9 @@ let toastTimer = 0;
 function toast(text, bad = false) { const t = $('toast'), m = h('i', { 'aria-hidden': 'true' }); m.innerHTML = markSVG(); fill(t, m, h('span', text)); t.classList.toggle('bad', bad); t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, bad ? 7000 : 3200); }
 
 // ---------- what Jarvis is doing ----------
-const now = { mic: false, thinking: false, live: false, you: '', him: '', level: 0, queue: [], playAt: 0, streaming: false };
+const now = { mic: false, thinking: false, live: false, you: '', him: '', level: 0, queue: [], playAt: 0, from: 0, streaming: false };
+/** How far through what he's saying out loud he is, 0 to 1. */
+const talked = () => (now.playAt > performance.now() ? { text: now.him, part: Math.max(0, Math.min(1, (performance.now() - now.from) / Math.max(1, now.playAt - now.from))) } : null);
 const mode = () => (now.mic ? 'listen' : now.playAt > performance.now() ? 'talk' : now.thinking ? 'think' : 'idle');
 const WORDS = { listen: 'Listening', talk: 'Speaking', think: 'Thinking', idle: '' };
 function hear(m) {
@@ -65,7 +69,7 @@ function hear(m) {
     else if (m.type === 'partial' || m.type === 'final') now.you = m.text;
   } else if (m.kind === 'speech') {
     // Its loudness, laid end to end the way the overlay plays the sound itself.
-    if (m.levels) { const t = performance.now(), at = Math.max(t + 120, now.playAt); now.queue.push({ at, levels: m.levels }); now.playAt = at + m.secs * 1000; if (now.queue.length > 60) now.queue.shift(); }
+    if (m.levels) { const t = performance.now(), at = Math.max(t + 120, now.playAt); if (at > now.playAt) now.from = at; now.queue.push({ at, levels: m.levels }); now.playAt = at + m.secs * 1000; if (now.queue.length > 60) now.queue.shift(); }
     else if (m.stop) { now.queue = []; now.playAt = 0; }
   } else if (m.kind === 'say') { now.him = m.text; now.streaming = false; }
   else if (m.kind === 'live') now.live = !!m.on;
@@ -94,38 +98,6 @@ const eventRow = (e) => h('div.item', h('span.t', e.allDay ? 'All day' : clock(e
 const onDay = (d) => { const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), b = a + 864e5; return (state?.events ?? []).filter((e) => e.start < b && (e.end > a || e.start >= a)); };
 const clearMail = (m) => { tell('mail_hide', { keys: [m.key] }); toast('Cleared from here. It’s still in your mailbox.'); };
 const mailRow = (m, short = false) => h(`div.item.mailrow${m.unread ? '' : '.read'}`, h(`i.lv.l${m.level}`, { title: ['Bulk', 'Can wait', 'Worth reading', 'Needs you'][m.level] }), h('div.what', h('b', m.from), short ? h('small', m.why || m.subject) : [h('div', m.subject), h('p', m.why ? m.why : m.snippet)]), h('span.t', ago(m.at)), h('button.tick', { 'aria-label': `Clear “${m.subject}” from this list`, title: 'Clear it from here', onclick: () => clearMail(m) }));
-
-// ---------- home ----------
-views.home = (() => {
-  const wx = h('section.read'), day = h('section.read'), mail = h('section.read'), todo = h('section.read'), checks = h('section.read'), school = h('section.read'), music = h('section.read'), lamps = h('section.read'), vital = h('p.vital'), stage = h('div.stage', { 'aria-hidden': 'true' });
-  const more = (label, to) => h('button', { onclick: () => go(to) }, label); let orb = null; const picks = h('div.row.wrap');
-  return {
-    root: h('div.view.home', stage, h('div.side.l', wx, day, music, lamps, vital), h('div.mid', said), h('div.side.r', checks, mail, school, todo)),
-    async enter() { const s = await threeD(stage); if (!s || tab !== 'home') return; orb ??= s.core(stage); stageShow(s, orb, stage); },
-    tick() { orb?.set(mode(), loud()); },
-    vitals(p) { vital.hidden = !p || state?.settings.pcLine === false; if (p) fill(vital, h('span', 'This PC'), ` ${p.cpu ?? 0}% busy, memory ${p.mem}% of ${p.memGb} GB${p.free != null ? `, ${p.free} GB free` : ''}`, p.trouble ? h('b', ` ${p.trouble}`) : null); },
-    update(s) {
-      const w = s.weather;
-      fill(wx, h('h2', s.place ? s.place.name.split(',')[0] : 'Weather'), w ? [h('div.temp', h('b', `${w.now.temp}°`), h('span', w.now.sky, h('br'), h('span.num', `${w.days[0]?.low}° to ${w.days[0]?.high}°, feels ${w.now.feels}°`))), hours(w)] : h('p.empty', s.place ? s.weatherError ?? 'Checking…' : ['Tell me your town and I’ll keep an eye on the sky. ', h('button.btn.quiet', { onclick: () => go('settings') }, 'Set it')]), s.places.length ? h('div.towns', s.places.map((p) => h('div', { title: p.weather ? `${p.weather.now.sky}, feels ${p.weather.now.feels}°, ${p.weather.days[0]?.rain ?? 0}% wet` : '' }, h('span', p.name.split(',')[0]), h('b', p.weather ? `${p.weather.now.temp}°` : '–'), h('small', p.weather ? `${p.weather.now.sky}, ${p.weather.days[0]?.low}° to ${p.weather.days[0]?.high}°` : 'Checking…')))) : null);
-      const ev = onDay(new Date()).filter((e) => e.allDay || e.end > Date.now()), next = ev.length ? [] : s.events.filter((e) => e.start > Date.now()).slice(0, 3);
-      fill(day, h('h2', 'Today', more('Calendar', 'calendar')), ev.length ? byKind(ev.slice(0, 7)) : [h('p.empty', next.length ? 'Nothing left today. Next up:' : 'Nothing on the calendar.'), next.map((e) => h('div.item', h('span.t', new Date(e.start).toLocaleDateString([], { weekday: 'short', day: 'numeric' })), h('span.what', e.title), h('span.t', e.allDay ? '' : clock(e.start))))]);
-      const top = s.mail.items.filter((m) => m.unread && m.level >= 2).sort((a, b) => b.level - a.level || b.at - a.at);
-      fill(mail, h('h2', 'Needs you', more('Email', 'mail')), !s.mail.on ? h('p.empty', ['Link your inbox and only what matters shows up here. ', h('button.btn.quiet', { onclick: () => go('settings') }, 'Link it')]) : s.mail.error ? h('p.err', s.mail.error) : top.length ? top.slice(0, 5).map((m) => mailRow(m, true)) : h('p.empty', s.mail.at ? 'Inbox is quiet.' : 'Reading your inbox…'));
-      const due = s.school.work.filter((w) => !w.done && (w.missing || (w.due > Date.now() && w.due < Date.now() + 4 * 864e5))).slice(0, 3), low = [...s.school.courses].filter((c) => c.pct != null).sort((a, b) => a.pct - b.pct);
-      school.hidden = !s.school.courses.length && !s.school.canvas;
-      fill(school, h('h2', 'School', more('School', 'school')), low.length ? h('div.marks', low.slice(0, 7).reverse().map((c) => h('button', { title: `${c.name}: ${c.pct}%`, onclick: () => go('school') }, h('b', c.letter), h('small', c.name)))) : null, due.map((w) => h('div.item', h('button.tick', { 'aria-label': `Clear ${w.name}`, title: 'Clear it from here. Nothing changes in Canvas.', onclick: () => { tell('work_hide', { id: w.id }); toast('Cleared from here. Nothing changed in Canvas.'); } }), h('span.what', w.name, h('small', w.course)), h(`span.t${w.missing ? '.late' : ''}`, w.missing ? 'missing' : new Date(w.due).toLocaleDateString([], { weekday: 'short' })))), !due.length && s.school.canvas ? h('p.empty', 'Nothing due in the next few days.') : null);
-      music.hidden = !s.windows; if (!music.firstChild) fill(music, h('h2', 'Music', more('Saved music', 'routines')), h('div.row.keys', press('Back', () => tell('music', { word: 'previous' })), press('Play or pause', () => tell('music', { word: 'toggle' }), 'solid'), press('Next', () => tell('music', { word: 'next' })), h('span.grow'), press('−', () => tell('music', { word: 'volume', level: '-10' }), 'quiet'), press('+', () => tell('music', { word: 'volume', level: '+10' }), 'quiet')), picks);
-      fill(picks, s.music.slice(0, 5).map((m) => press(m.name, () => { tell('music', { word: 'play', target: m.name }); toast(`Putting on ${m.name}…`); }, 'quiet')));
-      lamps.hidden = !s.lights.list.length; if (s.lights.list.length) fill(lamps, h('h2', 'Lights', h('button', { onclick: () => tell('ask', { text: s.lights.list.some((l) => l.on) ? 'lights off' : 'lights on' }) }, s.lights.list.some((l) => l.on) ? 'All off' : 'All on')), h('div.row.wrap.lamps', s.lights.list.slice(0, 10).map((l) => h('button.lamp', { 'aria-pressed': String(!!l.on), disabled: l.on == null, title: l.on == null ? 'Not answering' : '', onclick: () => tell('light', { id: l.id, on: !l.on }) }, h('i'), l.name))));
-      this.vitals(s.pc);
-      const k = dayKey(new Date()), due2 = (s.checks ?? []).map((c) => [c, c.weeks[0].find((d) => d.key === k)]).filter(([, d]) => d?.text); checks.hidden = !due2.length;
-      fill(checks, h('h2', 'Checks', more('This week', 'checks')), due2.map(([c, d]) => h(`div.item${d.state === 'done' ? '.done' : ''}`, h(`button.tick${d.state === 'done' ? '.on' : ''}`, { 'aria-label': `${d.text}, done`, 'aria-pressed': String(d.state === 'done'), onclick: () => tell('checks_mark', { id: c.id, day: d.key, state: d.state === 'done' ? null : 'done' }) }), h('span.what', d.text, h('small', c.name)), h('span.t', d.state === 'unable' ? 'unable' : d.steps.length ? `${d.steps.filter((x) => x.done).length}/${d.steps.length}` : ''))));
-      const r = [...s.today, ...s.later.filter((x) => !x.done)]; fill(todo, h('h2', 'Reminders', more('Lists', 'lists')), r.length ? r.slice(0, 7).map(remind) : h('p.empty', 'All clear. Say “remind me to…” any time.'));
-    },
-  };
-  function byKind(ev) { const a = ev.filter((e) => e.kind === 'school'), b = ev.filter((e) => e.kind !== 'school'); return a.length && b.length ? [h('h3', 'School'), a.map(eventRow), h('h3', 'Life'), b.map(eventRow)] : ev.map(eventRow); }
-  function hours(w) { const t = w.hours.map((x) => x.temp), lo = Math.min(...t), hi = Math.max(...t); return [h('div.hours', { title: 'The next 12 hours' }, w.hours.map((x) => h('i', { style: { height: `${20 + (80 * (x.temp - lo)) / Math.max(1, hi - lo)}%` }, title: `${x.t}: ${x.temp}°, ${x.rain}% rain or snow` }))), h('p.num', h('span', w.hours[0]?.t), h('span', `${Math.max(...w.hours.map((x) => x.rain ?? 0))}% wet at most`), h('span', w.hours.at(-1)?.t))]; }
-})();
 
 // ---------- calendar ----------
 views.calendar = (() => {
@@ -226,7 +198,7 @@ views.solar = (() => {
 
 // ---------- elements and compounds ----------
 views.elements = (() => {
-  const CAT = { Nonmetals: '#6fdcff', 'Noble gases': '#b7a4ff', 'Alkali metals': '#ff9d94', 'Alkaline earth metals': '#ffc46b', Metalloids: '#7ff0b8', Halogens: '#e9e27a', 'Poor metals': '#8fb8ff', 'Transition metals': '#4aa8e0', Lanthanides: '#e79bd6', Actinides: '#ff7fae' };
+  const CAT = { Nonmetals: '#6fdcff', 'Noble gases': '#b7a4ff', 'Alkali metals': '#5b8cff', 'Alkaline earth metals': '#f0f8ff', Metalloids: '#7ff0b8', Halogens: '#e9e27a', 'Poor metals': '#8fb8ff', 'Transition metals': '#4aa8e0', Lanthanides: '#e79bd6', Actinides: '#ff7fae' };
   const pickBox = h('div'), view = h('div.stage'), top = h('div.top'), info = h('div.info'), q = h('input', { type: 'text', placeholder: 'Iron, Fe, caffeine…', 'aria-label': 'Find an element or compound' }); let kind = 'el', v = null, E = null, C = null, at = null, want = null;
   const seg = h('div.seg', [['Elements', 'el'], ['Compounds', 'comp']].map(([t, k]) => h('button', { 'aria-pressed': String(k === kind), onclick: () => { kind = k; list(); if (k === 'comp' && at?.sh) pick(C[0]); if (k === 'el' && at && !at.sh) pick(E[0]); } }, t)));
   function list() {
@@ -271,7 +243,7 @@ views.costs = (() => {
 // ---------- settings ----------
 views.settings = (() => {
   const slides = [], switches = [], picks = []; let learnKey = '', had = -1, byHand = false; const lampAt = h('input', { type: 'text', placeholder: '192.168.1.23', maxLength: 40, 'aria-label': 'The light’s address' });
-  const slide = (key, label, min, max, step, words, note) => { const out = h('output'), r = h('input', { type: 'range', min, max, step, 'aria-label': label }), show = () => { r.style.setProperty('--p', (r.value - min) / (max - min)); out.textContent = words(Number(r.value)); }; r.addEventListener('input', show); r.addEventListener('change', () => tell('set', { key, value: Number(r.value) })); slides.push([key, r, show]); return h('div.opt.wide', h('div.row', h('span.grow', label), out), r, note ? h('small', note) : null); };
+  const slide = (key, label, min, max, step, words, note) => { const out = h('output'), r = h('input', { type: 'range', min, max, step, 'aria-label': label }), show = () => { r.style.setProperty('--p', (r.value - min) / (max - min)); out.textContent = words(Number(r.value)); if (key === 'sarcasm') wit.textContent = `“${WIT.find(([n]) => r.value <= n)[1]}”`; }; r.addEventListener('input', show); r.addEventListener('change', () => tell('set', { key, value: Number(r.value) })); slides.push([key, r, show]); return h('div.opt.wide', h('div.row', h('span.grow', label), out), r, note ? h('small', note) : null); };
   const flip = (key, label, note) => { const s = toggle(label, false, (v) => { tell('set', { key, value: v }); if (key === 'dashEffects') fx(v); }); switches.push([key, s]); return h('div.opt', h('span', label, h('small', note)), s); };
   const town = h('input', { type: 'text', placeholder: 'Town, state', maxLength: 80 }), townNow = h('p.hint'), feeds = h('div'), fname = h('input', { type: 'text', placeholder: 'School', maxLength: 40 }), furl = h('input', { type: 'url', placeholder: 'https://… .ics', maxLength: 2000 }), box = h('div'), email = h('input', { type: 'email', placeholder: 'you@gmail.com', autocomplete: 'off' }), pass = h('input', { type: 'password', placeholder: '16-letter app password', autocomplete: 'off' }), host = h('input', { type: 'text', placeholder: 'Only if it’s not Gmail, iCloud, Yahoo…' }), up = h('div');
   const web = (t, url) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); tell('link', { url }); } }, t);
@@ -288,12 +260,15 @@ views.settings = (() => {
   const kasaForm = h('form.stack', { onsubmit: (e) => { e.preventDefault(); tell('kasa_link', { user: kUser.value, pass: kPass.value }); kPass.value = ''; toast('Trying that with your lights…'); } }, h('p.hint', 'Newer Kasa lights only listen to their owner. Use the email and password from the Kasa app: they’re kept in Windows’ encrypted store and only used with the lights, over your own Wi-Fi.'), field('Kasa email', kUser), field('Kasa password', kPass), h('div.row', h('button.btn.solid', { type: 'submit' }, 'Sign in')));
   const addMail = press('Add another inbox', () => { mailForm.hidden = false; addMail.hidden = true; email.focus(); });
   const mailForm = h('form', { style: { display: 'grid', gap: '10px' }, onsubmit: (e) => { e.preventDefault(); tell('mail_set', { email: email.value, pass: pass.value, host: host.value }); pass.value = ''; toast('Checking that inbox…'); } }, field('Email', email), field('App password', pass), field('Mail server', host), h('div.row', h('button.btn.solid', { type: 'submit' }, 'Link inbox')), h('p.hint', 'Gmail won’t take your normal password here. Turn on 2-Step Verification, then make an ', web('app password', 'https://myaccount.google.com/apppasswords'), '. It’s kept in Windows’ encrypted store and only used to read.'));
+  const wit = h('i');
+  const WIT = [[5, 'Your essay is due tomorrow, sir.'], [30, 'Your essay is due tomorrow, sir. I thought you might like to know today.'], [55, 'Your essay is due tomorrow, sir. A detail, I’m sure.'], [80, 'Your essay is due tomorrow, sir. I see we’ve chosen suspense again.'], [100, 'Your essay is due tomorrow, sir. Shall I notify the teacher now, or let the blank page speak for itself?']];
   return { root: h('div.view.pages', h('div.set',
     panel('Names', own('wakeNames', 'What wakes him', 'Friday, or: wake up buddy', 'A name works after “hey”. Two to five words work as you say them. Longer ones are heard more reliably.', 'Jarvis'), flip('wakeBare', 'The name alone is enough', '“Jarvis, lights off”, without “hey”. He may wake by mistake now and then when you talk about him.'), own('callMe', 'What he calls you', 'Boss', 'He goes round the list. You can also say “call me boss”.', 'Nothing at all. Add one if you like.')),
     panel('Your mic', h('div.opt.wide', h('div.meter', { role: 'img', 'aria-label': 'Live microphone level' }, h('i'), h('b')), h('small', 'Talk from across the room. The bar should pass the white mark when you speak and stay under it when you don’t.')), slide('gain', 'Boost', 0.5, 8, 0.25, (n) => `${Math.round(n * 100)}%`), slide('sensitivity', 'Sensitivity', 0, 100, 5, (n) => (n < 35 ? `${n}, ignores quiet sounds` : n > 65 ? `${n}, hears quiet voices` : `${n}, normal`)), slide('pauseEnds', 'Wait after I speak', 0.3, 30, 0.1, (n) => `${n.toFixed(1)} s`)),
     panel('Your voice', learnBox, flip('voiceId', 'Only listen to me', 'Ignores people and TVs that clearly aren’t you. Holding the talk keys always works.'), slide('voiceLoose', 'How sure he needs to be', 0, 100, 5, (n) => (n < 35 ? 'Strict' : n < 70 ? 'Relaxed' : 'Very relaxed'), 'Relaxed lets your morning voice, a cold or a whisper through. It’s a filter, not a lock: a close match can still get in.')),
     panel('Speaking up', choice('speakUp', 'How much he brings up himself', [['off', 'Nothing'], ['little', 'Only what can’t wait'], ['normal', 'The useful things'], ['lots', 'Everything']], 'Practice in 40 minutes, work due tonight, a test tomorrow, an urgent email. Uses no credits.'), slide('upFrom', 'From', 0, 23, 1, hourWord), slide('upTo', 'Until', 1, 24, 1, hourWord), flip('duck', 'Quieter music while we talk', 'Turns music down while you or he speaks, then back up.')),
     panel('Conversation', flip('soonEnds', 'Answer when I sound finished', 'He starts after a short breath instead of the whole wait. “Turn on the…” still gets time.'), flip('quickThink', 'Answer without thinking first', 'Quicker. Off: slower, and better at hard questions.'), slide('bargeWords', 'What it takes to interrupt him', -1, 12, 1, barge, 'He listens for real words, not noise, and ignores his own voice.'), flip('liveVoice', 'Keep the conversation going', 'After you wake him, just keep talking. “Goodbye” ends it.'), flip('wakeWord', 'Listen for his name', 'The mic stays on. What it hears is checked on this PC, not sent anywhere.'), flip('morningBrief', 'Morning briefing', 'With the first thing you say each day: weather, schedule, email and what’s due.')),
+    panel('Personality', slide('sarcasm', 'Sarcasm', 0, 100, 5, (n) => `${n}%, ${n <= 5 ? 'none' : n <= 30 ? 'a trace' : n <= 55 ? 'dry' : n <= 80 ? 'sharp' : 'merciless'}`, 'Only how he puts things, never what he does. Or say “set your sarcasm to 70”. It starts with his next answer.'), h('p.hint.wit', { 'aria-live': 'polite' }, wit)),
     panel('Messages', slide('replyTime', 'How long they stay', 0.5, 6, 0.25, (n) => (n < 1 ? 'Brief' : n <= 1.5 ? 'Short' : n <= 2.5 ? 'Normal' : n <= 4 ? 'Long' : 'Very long'), 'The bubble beside your mouse. Longer replies always stay longer. While this window is in front, replies only show here.')),
     panel('This display', flip('dashEffects', 'Glow, glass and depth', 'Turn off on a slow PC or while gaming. The 3D tabs still work, more simply.'), flip('dashFull', 'Open full screen', 'F11 switches any time.'), flip('dashStart', 'Open when Jarvis starts', 'Straight to Home.'), flip('worldSmooth', 'Smoother God’s Eye View', 'Lighter graphics and fewer layers to start with. Off looks sharper and works the graphics card harder.'), flip('pcLine', 'This PC on Home', 'How busy it is, memory and free space, in one small line.')),
     panel('Your town', townNow, h('form.row', { style: { 'margin-top': '10px' }, onsubmit: (e) => { e.preventDefault(); if (town.value.trim()) tell('place_set', { text: town.value }); town.value = ''; } }, h('div.grow', town), h('button.btn', { type: 'submit' }, 'Save')), h('p.hint', { style: { 'margin-top': '10px' } }, 'For the weather, the map and the globe. Kept on this PC.'), h('h3', { style: { 'margin-top': '14px' } }, 'Other towns'), near, h('form.row', { style: { 'margin-top': '8px' }, onsubmit: (e) => { e.preventDefault(); if (town2.value.trim()) tell('place_add', { text: town2.value }); town2.value = ''; } }, h('div.grow', town2), h('button.btn', { type: 'submit' }, 'Add'))),
@@ -331,11 +306,14 @@ views.settings = (() => {
 
 // ---------- school, world ----------
 const kit = { h, fill, press, sure, field, toggle, tell, toast, ago: since, getState: () => state };
+views.home = homeView({ ...kit, go, clock, dayKey, ago, eventRow, remind, mailRow, onDay, said, mode, loud, talked, fxOn: () => state?.settings.dashEffects !== false }); views.printer = printView({ ...kit, threeD, stageShow, sayDate: (ms) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }), isOpen: () => tab === 'printer' });
 views.school = schoolView(kit); views.world = worldView(kit); views.watch = watchView(kit); views.news = newsView(kit); views.edit = editView(kit); views.screens = screensView(kit); views.checks = checksView(kit); views.phone = phoneView(kit); views.protection = guardView(kit);
 const cam = camera({ tell, toast, light: $('cam') }); $('cam').onclick = () => { tell('set', { key: 'camera', value: false }); toast('Camera off.'); };
 
 // ---------- the frame ----------
 // Our own shapes, not anything from outside.
+// The B on every sheet of glass: small in the corner, or large and faint in the main one.
+for (const [k, o] of [['--mark', 0.6], ['--etch', 0.05]]) document.documentElement.style.setProperty(k, `url("data:image/svg+xml,${encodeURIComponent(markSVG().replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="97" height="120" ').replace('fill="currentColor"', `fill="#cdeaff" fill-opacity="${o}"`))}")`);
 $('brand').innerHTML = wordSVG(); $('maker').innerHTML = markSVG(); $('crest').innerHTML = markSVG(); const sign = $('sign'); sign.innerHTML = wordSVG();
 $('mode').onclick = () => tell('mode', { mode: null });
 const X = { min: 'M2 7h10', full: 'M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9', close: 'M2.5 2.5l9 9M11.5 2.5l-9 9' };
@@ -345,7 +323,7 @@ $('w-min').onclick = () => invoke('dash_window', { what: 'min' }); $('w-close').
 const tabEls = Object.fromEntries(GROUPS.map(([id, t, v]) => [id, h('button', { role: 'tab', id: `t-${id}`, onclick: () => go(lastIn[id] ?? v[0]) }, t)])); $('tabs').append(...Object.values(tabEls));
 const subEls = Object.fromEntries(GROUPS.filter(([, , v]) => v.length > 1).flatMap(([, , v]) => v.map((id) => [id, h('button', { id: `s-${id}`, onclick: () => go(id) }, NAMES[id])])));
 // Quiet pages end with the full name; the busy ones have it in the top bar only.
-const SIGNED = new Set(['protection', 'phone', 'screens', 'settings']);
+const SIGNED = new Set(['protection', 'phone', 'screens', 'settings', 'lists', 'mail', 'routines', 'watch', 'costs']);
 function go(id, arg = null) {
   if (!views[id]) return; const old = views[tab]; if (tab !== id || !old.root.isConnected) { old.leave?.(); if (scenes) scenes.show(null); tab = id; const r = views[id].root; r.classList.remove('enter'); fill($('main'), r); void r.offsetWidth; r.classList.add('enter'); }
   if (SIGNED.has(id)) { sign.hidden = false; views[id].root.append(sign); } const [g, , v] = groupOf(id); lastIn[g] = id; for (const [k, b] of Object.entries(tabEls)) { b.setAttribute('aria-selected', String(k === g)); b.tabIndex = k === g ? 0 : -1; } tabEls[g].scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
@@ -362,18 +340,16 @@ $('ask').addEventListener('submit', (e) => { e.preventDefault(); const t = $('as
 $('talk').onclick = () => (mode() === 'idle' ? tell('talk') : tell('stop'));
 $('update').onclick = () => tell('update');
 const fx = (on) => { document.body.classList.toggle('fx', on); scenes?.setQuality(on); };
-let mx = 0, my = 0; addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
 
 // The dock's line: your voice coming in, or his going out. Flat when neither is.
 const wave = $('wave'), hist = new Float32Array(56); let last = 0, lit = '';
 function frame(t) {
   requestAnimationFrame(frame); if (document.hidden || t - last < 33) return; last = t;
-  const b = document.body; if (tab === 'home' && b.classList.contains('fx')) { b.style.setProperty('--mx', mx.toFixed(3)); b.style.setProperty('--my', my.toFixed(3)); }
-  views[tab].tick?.(); const m = mode(); if (m !== lit) { lit = m; captions(); }
+    views[tab].tick?.(); const m = mode(); if (m !== lit) { lit = m; captions(); }
   hist.copyWithin(0, 1); hist[55] += (loud() - hist[55]) * 0.6; const d = Math.min(2, devicePixelRatio || 1), w = wave.clientWidth * d, hh = wave.clientHeight * d; if (wave.width !== w) { wave.width = w; wave.height = hh; }
-  const c = wave.getContext('2d'); c.clearRect(0, 0, w, hh); c.fillStyle = m === 'listen' ? '#6fdcff' : '#1f8fd6'; c.globalAlpha = 0.55; for (let i = 0; i < 56; i++) { const v = Math.max(1.5 * d, hist[i] * hh * 0.8); c.fillRect((i + 0.25) * (w / 56), (hh - v) / 2, (w / 56) * 0.5, v); }
+  const c = wave.getContext('2d'); c.clearRect(0, 0, w, hh); c.fillStyle = m === 'listen' ? '#7fd4ff' : '#4a93c4'; c.globalAlpha = 0.55; for (let i = 0; i < 56; i++) { const v = Math.max(1.5 * d, hist[i] * hh * 0.8); c.fillRect((i + 0.25) * (w / 56), (hh - v) / 2, (w / 56) * 0.5, v); }
 }
-const tick = () => { const d = new Date(); $('clock').textContent = `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}  ${clock(d)}`; };
+const tick = () => { const d = new Date(); $('clock').textContent = clock(d); $('clock').title = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); };
 setInterval(tick, 1000); tick(); setInterval(() => state && tab === 'home' && views.home.update(state), 60_000);
 
 window.__dash = (m) => {
@@ -386,7 +362,7 @@ window.__dash = (m) => {
     const m2 = state.modes.find((x) => x.id === state.mode); $('mode').hidden = !m2; if (m2) $('mode').textContent = `${m2.name} mode`; $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
     cam.update(!!state.settings.camera, state.settings.cameraGreet !== false || !!state.arriveRoutine);
     views[tab].update?.(state);
-  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'checks_history') views.checks.history(m.h); else if (m.kind === 'checks_saved') views.checks.saved(m.id); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
+  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'news') views.news.hear(m); else if (m.kind === 'print') views.printer.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'checks_history') views.checks.history(m.h); else if (m.kind === 'checks_saved') views.checks.saved(m.id); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
 };
 const boot = h('div.boot'); boot.innerHTML = wordSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
 // While this window is in front it shows what's said itself, so the bubble by the pointer stays away.

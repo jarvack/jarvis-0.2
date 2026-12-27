@@ -331,6 +331,7 @@ fn for_sidecar(msg: &Value) -> Option<Value> {
         // Learning whose voice it is, and a take that was someone else's (whois.rs).
         Some("voiceid") => renamed("voice_id"),
         Some("stranger") => renamed("voice_stranger"),
+        Some("hush") => renamed("voice_hush"),
         // The speech language the helper settled on: its engine, and whether Apple's servers do the recognising.
         Some("lang") => renamed("voice_lang"),
         // The mic list, for the panel's picker.

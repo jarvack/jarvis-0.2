@@ -17,7 +17,7 @@ const extOf = (n) => path.extname(String(n)).slice(1).toLowerCase(), base = (n) 
 // The video maker: a fixed build from npm (@ffmpeg-installer, FFmpeg 4.1, GPLv3), fetched the first time one is exported.
 const FF = { id: 'ffmpeg-4.1.0', url: 'https://registry.npmjs.org/@ffmpeg-installer/win32-x64/-/win32-x64-4.1.0.tgz', size: 22202240, sha256: '2aa313be3585994d710197bc4196f5fcbb6a1469be1013b24d200e45d773592f' };
 
-export function createStudio({ dir, home = os.homedir(), tar, changed = () => {}, log = () => {}, win = process.platform === 'win32', get = fetch, ff = null }) {
+export function createStudio({ dir, home = os.homedir(), tar, changed = () => {}, log = () => {}, win = process.platform === 'win32', get = fetch, ff = null, models = null }) {
   const work = path.join(dir, 'studio'), key = randomBytes(24).toString('hex'); let server = null, port = null, starting = null, doc = null, job = null;
   const set = (more) => { Object.assign(doc, more); changed(); };
   const clear = () => fs.rm(work, { recursive: true, force: true }).catch(() => {});
@@ -33,6 +33,11 @@ export function createStudio({ dir, home = os.homedir(), tar, changed = () => {}
     if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Methods', 'GET, PUT'); res.setHeader('Access-Control-Allow-Headers', 'content-type'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); return no(204); }
     if (!same(k)) return no(404);
     const q = new URL(req.url, 'http://x').searchParams.get('name') ?? '';
+    // The 3D printer section's models go in and out the same way (printer.mjs).
+    if (what === 'model' && models) {
+      if (req.method === 'PUT' && from) { const r = await models.take(req, q); res.statusCode = r.code; if (r.code !== 200) return res.end(); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ id: r.id })); }
+      return req.method === 'GET' && (await models.read(String(id), res)) ? undefined : no(404);
+    }
     if (req.method === 'PUT' && from) {
       if (Number(req.headers['content-length'] ?? 0) > MAX) return no(413);
       const ext = extOf(q); if (!KINDS[ext]) return no(415);

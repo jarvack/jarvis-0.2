@@ -176,6 +176,8 @@ const DEFAULT_PAUSE_ENDS: f64 = 1.5;
 const MIN_PAUSE_ENDS: f64 = 0.3;
 // With "answer sooner" on, a sentence that sounds finished waits only this long (never longer than the setting).
 const SOON_ENDS: f64 = 0.8;
+/// After "stop": how long more words still make it the start of something.
+const HUSH_GRACE: f64 = 1.1;
 // This much quiet after a voice, and what was said is read at once instead of at the next turn: the words are then in
 // before the pause is over.
 const LULL: f64 = 0.25;
@@ -277,6 +279,8 @@ struct Voice {
     barge: Option<usize>,
     said: String,
     barge_read_at: f64,
+    /// They only said "stop": he's quiet already, and for this long more, words after it still count ("stop, what about…").
+    hush_until: Option<f64>,
     /// This take began by talking over him, so his own words are taken off the front of it.
     over: bool,
     heard_at: f64,
@@ -351,6 +355,7 @@ impl Voice {
             barge: None,
             said: String::new(),
             barge_read_at: 0.0,
+            hush_until: None,
             over: false,
             heard_at: 0.0,
             voice_at: 0.0,
@@ -859,6 +864,10 @@ impl Voice {
 
     /// Jarvis started or stopped speaking (None: stopped, or talking over him is off), or said more.
     fn set_barge(&mut self, need: Option<usize>, said: &str) {
+        if need.is_none() && self.hush_until.is_some() {
+            return; // he's stopped because they said so: tick_barge ends it in a moment
+        }
+        self.hush_until = None;
         let was = self.barge.is_some();
         self.barge = need;
         if !said.is_empty() {
@@ -880,14 +889,18 @@ impl Voice {
     /// Reads the last few seconds about once a second while someone may be talking over him.
     fn tick_barge(&mut self, now: f64) {
         const KEEP: usize = 6 * RATE as usize;
-        const EVERY: f64 = 0.7;
+        const EVERY: f64 = 0.4;
+        if self.hush_until.is_some_and(|t| now >= t) && !self.wake_reading {
+            self.hush_until = None;
+            return self.set_barge(None, "");
+        }
         let audio = {
             let mut buf = self.buf.lock().unwrap();
             if buf.len() > KEEP + RATE as usize {
                 let cut = buf.len() - KEEP;
                 buf.drain(..cut);
             }
-            if self.wake_reading || now - self.barge_read_at < EVERY || now - self.voice_at > 1.2 || buf.len() < RATE as usize * 6 / 10 {
+            if self.wake_reading || now - self.barge_read_at < EVERY || now - self.voice_at > 1.2 || buf.len() < RATE as usize * 45 / 100 {
                 return;
             }
             buf.clone()
@@ -903,8 +916,18 @@ impl Voice {
         if barge::starts(text, &self.said, need).is_none() {
             return;
         }
-        log("talked over: listening");
         let now = self.now();
+        if barge::only_stop(&barge::strip(text, &self.said)) {
+            // Quiet at once, with no "listening" to follow: there's nothing more to wait for.
+            if self.hush_until.is_none() {
+                log("told to stop");
+                self.hush_until = Some(now + HUSH_GRACE);
+                emit(json!({ "type": "hush" }));
+            }
+            return;
+        }
+        log("talked over: listening");
+        self.hush_until = None;
         self.barge = None;
         self.over = true;
         self.phase = Phase::HandsFree;
@@ -1749,6 +1772,31 @@ mod tests {
         assert_eq!(v.best, "what about on friday");
         v.on_text(v.take, "weather tomorrow looks clear what about on friday then".into(), false);
         assert_eq!(v.best, "what about on friday then");
+        drop(jobs);
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn stop_alone_silences_him_and_opens_nothing() {
+        let (mut v, jobs, wav) = voice();
+        v.set_wake_hold(true);
+        v.set_barge(Some(3), "The weather tomorrow looks clear, sir.");
+        v.start_wake(1.0);
+        v.on_wake_text(v.take, "tomorrow looks clear stop".into());
+        assert_eq!(v.phase, Phase::Wake, "no take to wait on");
+        assert!(v.hush_until.is_some());
+        v.set_barge(None, "");
+        assert!(v.barge.is_some(), "what follows right after still counts");
+        v.on_wake_text(v.take, "looks clear stop what about on friday".into());
+        assert_eq!(v.phase, Phase::HandsFree, "they went on");
+        assert_eq!(v.best, "stop what about on friday");
+        v.cancel();
+        v.set_barge(Some(3), "The weather tomorrow looks clear, sir.");
+        v.start_wake(1.0);
+        v.on_wake_text(v.take, "stop".into());
+        let later = v.hush_until.unwrap() + 0.1;
+        v.tick_barge(later);
+        assert!(v.barge.is_none() && v.hush_until.is_none(), "over: back to the wake word");
         drop(jobs);
         let _ = std::fs::remove_file(wav);
     }

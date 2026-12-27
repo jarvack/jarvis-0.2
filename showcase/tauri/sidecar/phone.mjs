@@ -60,7 +60,7 @@ export function createTailscale({ exe = TAILSCALE, exists = fs.existsSync, eleva
 
 // ---------- the phone's side ----------
 const cookie = (req) => /(?:^|;\s*)jarvis_phone=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1] ?? null;
-const FILES = { '/rec.js': ['rec.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/app.js': ['app.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'], '/app.webmanifest': ['app.webmanifest', 'application/manifest+json'] };
+const FILES = { '/rec.js': ['rec.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/app.js': ['app.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/saira-400.woff2': ['saira-400.woff2', 'font/woff2'], '/saira-600.woff2': ['saira-600.woff2', 'font/woff2'], '/michroma.woff2': ['michroma.woff2', 'font/woff2'], '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'], '/app.webmanifest': ['app.webmanifest', 'application/manifest+json'] };
 /** said(text): run it. hear(wavFile) → words. answer(id, text): a question's answer. stop(). today(): what the Today page shows. */
 export function createPhone({ file, dir, said, hear, answer, stop, today, check = async () => {}, tell = () => {}, log = () => {}, port = PORT, now = Date.now, page = path.join(path.dirname(fileURLToPath(import.meta.url)), 'phone') }) {
   let server = null, db = null, code = null, error = null, beat = null, seq = 0, past = [], hearing = false; const live = new Set();
@@ -77,7 +77,7 @@ export function createPhone({ file, dir, said, hear, answer, stop, today, check 
     code = null; const s = db.addScreen('iPhone'); res.setHeader('Set-Cookie', `jarvis_phone=${s.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${/\.ts\.net/.test(req.headers.host) ? '; Secure' : ''}`); log('phone', { paired: true }); say(res, 200, { ok: true }); tell();
   }
   async function reply(req, res) {
-    for (const [k, v] of [['X-Content-Type-Options', 'nosniff'], ['Cache-Control', 'no-store'], ['Referrer-Policy', 'no-referrer'], ['X-Frame-Options', 'DENY'], ['Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"], ['Permissions-Policy', 'microphone=(self), camera=(), geolocation=()']]) res.setHeader(k, v);
+    for (const [k, v] of [['X-Content-Type-Options', 'nosniff'], ['Cache-Control', 'no-store'], ['Referrer-Policy', 'no-referrer'], ['X-Frame-Options', 'DENY'], ['Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"], ['Permissions-Policy', 'microphone=(self), camera=(), geolocation=()']]) res.setHeader(k, v);
     if (!allowed(req.headers)) return say(res, 403); const p = new URL(req.url, 'http://x').pathname;
     if (req.method === 'GET') {
       if (p === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(fs.readFileSync(path.join(page, 'index.html'), 'utf8').replaceAll('%mark%', markSVG()).replaceAll('%word%', wordSVG())); }

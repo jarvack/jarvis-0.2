@@ -58,8 +58,10 @@ install, and a published release with `latest.json`, versioned 0.5.<run number>.
   from a published rating, and never let lean affect the order (both are tested). `edits.mjs` (what an edit is, and the FFmpeg
   command), `studio.mjs` (files and a local server for the page) and `dashboard/edit.js`: originals are never written to.
 - `dashboard/camera.js`: the webcam, off by default, never recorded. `dashboard/watch.js`: links to licensed services only. Music is `music.mjs` with `hands-win/src/media.rs`; modes are `modes.mjs`.
-- `showcase/dashboard`: the dashboard window. `app.js` (tabs), `scenes.js` (3D), `map.js`, `logo.js`. It only draws; the
+- `showcase/dashboard`: the dashboard window. `app.js` (tabs), `home.js` (Home: glass sheets that are dragged about) round `mind.js` (the mind, its own WebGL canvas), `scenes.js` (the other 3D), `map.js`, `logo.js`. Its look is settled with the user: dark navy glass (`.panel` in `dash.css`: two cut corners, light on a couple of edges, the B in the corner), Saira with Michroma for headings and big figures, cyan and white, no orange, his own boot logo. Don't restyle it unasked. It only draws; the
   sidecar sends `{type:'dash'}` state and checks every action in `onDash` (sidekick.mjs). `dash.mjs` lists the settings.
+- The 3D printer section: `sidecar/printer.mjs` (copies of models, filament, the log), served by `studio.mjs`'s local server; `dashboard/mesh.js` reads STL, OBJ and 3MF in the page and measures them, `print.js` shows them. It opens the user's slicer and never talks to a printer. `scenes.js`'s `model` has `turn` and `zoom` for moving it by hand gestures later.
+- `sidecar/wit.mjs`: the sarcasm meter (one line of the prompt). Told only to stop, he goes quiet and nothing listens (`only_stop` in `barge.rs`, `voice_hush`); "wait" keeps listening (`justWait` in `live.mjs`).
 - `sidecar/quick.mjs` (commands done without the AI), `routines.mjs`, `lists.mjs`, `calendar.mjs`, `mail.mjs`,
   `weather.mjs`, `costs.mjs`; tested in `test/jarvis.test.mjs`. Update `costs.mjs` when Claude's prices change.
 - `hands-win/src/manage.rs` and `place.rs`: window control. `voice-win/src/boost.rs`: mic boost. `barge.rs`: talking over him.

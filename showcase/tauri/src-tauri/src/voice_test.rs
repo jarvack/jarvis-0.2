@@ -31,6 +31,11 @@ fn errors_languages_and_mics_pass_through_renamed() {
 }
 
 #[test]
+fn being_told_to_stop_reaches_the_sidecar() {
+    assert_eq!(for_sidecar(&json!({ "type": "hush" })).unwrap(), json!({ "type": "voice_hush" }));
+}
+
+#[test]
 fn overlay_only_and_unknown_messages_stay_off_the_sidecar() {
     for t in ["partial", "level", "nonsense"] {
         assert_eq!(for_sidecar(&json!({ "type": t, "text": "hi" })), None, "{t}");

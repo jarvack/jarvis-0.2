@@ -1,9 +1,9 @@
-// The dashboard's 3D: the core on Home, the globe, the solar system, atoms and compounds. One WebGL renderer is shared
+// The dashboard's 3D: the globe, a model for the 3D printer, the solar system, atoms and compounds. One WebGL renderer is shared
 // and only the scene on screen is drawn, so the other tabs cost nothing.
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 
-const CYAN = new THREE.Color('#6fdcff'), ICE = new THREE.Color('#eafaff'), BLUE = new THREE.Color('#1f8fd6'), AMBER = new THREE.Color('#ffc46b');
+const CYAN = new THREE.Color('#6fdcff'), ICE = new THREE.Color('#eafaff'), BLUE = new THREE.Color('#1f8fd6');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let renderer = null, active = null, raf = 0, last = 0, quality = true;
 
@@ -51,7 +51,7 @@ const glow = (color, scale, opacity = 1) => {
   s.scale.setScalar(scale); return s;
 };
 export function label(text, { size: px = 34, color = '#cfefff', scale = 0.0042 } = {}) {
-  const font = `600 ${px}px "Martian Mono", Consolas, monospace`, m = document.createElement('canvas').getContext('2d'); m.font = font;
+  const font = `500 ${px}px Saira, "Segoe UI", sans-serif`, m = document.createElement('canvas').getContext('2d'); m.font = font;
   const w = Math.ceil(m.measureText(text).width) + 12, h = px + 14;
   const t = texture(w, h, (c) => { c.font = font; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,10,18,.9)'; c.shadowBlur = 6; c.fillStyle = color; c.fillText(text, 6, h / 2); });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false })); s.scale.set(w * scale, h * scale, 1); s.center.set(0, 0.5);
@@ -67,45 +67,23 @@ function onTap(el, fn) {
   el.addEventListener('pointerup', (e) => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 5) { const b = el.getBoundingClientRect(); fn(p.set(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2)); } at = null; });
 }
 
-// ---------- the core ----------
-export function core(el) {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50), root = new THREE.Group(), N = 2600; scene.add(root); camera.position.z = 6.4;
-  const pos = new Float32Array(N * 3), seed = new Float32Array(N);
-  for (let i = 0; i < N; i++) { const y = 1 - (2 * (i + 0.5)) / N, r = Math.sqrt(1 - y * y), a = i * 2.39996323; pos.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3); seed[i] = Math.random(); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-  const uni = { t: { value: 0 }, e: { value: 0 }, th: { value: 0 }, px: { value: 1 }, hot: { value: new THREE.Color('#6fdcff') } };
-  const swell = 'float swell(vec3 p,float t,float e){return sin(p.y*5.+t*1.7)*cos(p.x*4.-t*1.3)*.5+sin(p.z*7.+t*2.6)*.3*e+sin(p.x*11.+p.y*9.-t*5.)*.35*e;}';
-  root.add(new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `uniform float t,e,th,px;attribute float seed;varying float v;${swell}void main(){float s=swell(position,t,e);vec3 p=position*(1.32-.16*th+(.035+.2*e)*s);vec4 m=modelViewMatrix*vec4(p,1.);v=smoothstep(-9.5,-6.4,m.z)*(.35+.65*seed)*(.7+.6*max(0.,s));gl_PointSize=px*(1.5+2.2*seed)*(7.4/-m.z);gl_Position=projectionMatrix*m;}`,
-    fragmentShader: 'uniform vec3 hot;varying float v;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(mix(hot,vec3(.93,.98,1.),v*v),v*smoothstep(.5,.1,d));}' })));
-  // The lattice inside it.
-  const ico = new THREE.IcosahedronGeometry(1, 3), wire = new THREE.LineSegments(new THREE.WireframeGeometry(ico), new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `uniform float t,e,th;varying float z;${swell}void main(){vec3 p=position*(1.12-.14*th+(.03+.17*e)*swell(position,t,e));vec4 m=modelViewMatrix*vec4(p,1.);z=smoothstep(-9.1,-6.7,m.z);gl_Position=projectionMatrix*m;}`,
-    fragmentShader: 'uniform vec3 hot;varying float z;void main(){gl_FragColor=vec4(hot,.04+.3*z);}' })); root.add(wire);
-  const heart = [glow(BLUE, 4.6, 0.55), glow(CYAN, 1.9, 0.85), glow(ICE, 0.85, 1)]; heart.forEach((g) => scene.add(g));
-  // Gimbal rings: real circles in space, each turning on its own axis.
-  const rings = [[1.72, 0.035, 1.35, 0.12, 0.9], [1.86, 0.012, 1.05, -0.5, 0.5], [2.02, 0.06, 0.2, 0.35, 0.8], [2.2, 0.01, 0, 0, 0.35]].map(([r, w, tx, ty, op], i) => {
-    const g = new THREE.Group(); g.rotation.set(tx, ty, 0); const spin = new THREE.Group(); g.add(spin);
-    const cuts = [[[0, 2.2], [2.6, 0.9], [3.9, 1.9]], [[0, Math.PI * 2]], [[0, 0.7], [1.0, 0.35], [2.1, 1.4], [4.2, 0.5], [5.2, 0.5]], [[0, Math.PI * 2]]][i];
-    for (const [a, l] of cuts) spin.add(band(r, w, a, l, i === 2 ? BLUE : CYAN, op));
-    if (i === 3) { const pts = []; for (let k = 0; k < 120; k++) { const a = (k / 120) * Math.PI * 2, o = k % 10 ? 0.045 : 0.1; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0), new THREE.Vector3(Math.cos(a) * (r + o), Math.sin(a) * (r + o), 0)); } spin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0.55 }))); }
-    scene.add(g); return { g, spin, base: g.rotation.clone(), v: [0.35, -0.5, 0.18, -0.06][i] };
-  });
-  let energy = 0.06, want = 0.06, thinking = 0, mode = 'idle', px = 0, py = 0;
-  addEventListener('pointermove', (e) => { px = e.clientX / innerWidth - 0.5; py = e.clientY / innerHeight - 0.5; });
-  return {
-    el, scene, camera,
-    /** mode: idle, listen, think, talk. level: how loud (0 to 1). */
-    set(m, level) { mode = m; want = m === 'talk' || m === 'listen' ? Math.max(0.08, level) : 0.06; },
-    fit(a) { camera.position.set(0, -0.32, a < 0.95 ? 7.9 * (0.95 / a) : 7.9); uni.px.value = Math.min(2, devicePixelRatio || 1); },
-    frame(dt, t) {
-      energy += (want - energy) * Math.min(1, dt * (want > energy ? 18 : 6)); thinking += ((mode === 'think' ? 1 : 0) - thinking) * Math.min(1, dt * 4);
-      uni.t.value += dt * (1 + thinking * 2.5); uni.e.value = energy; uni.th.value = thinking; uni.hot.value.lerpColors(CYAN, AMBER, 0).lerp(ICE, energy * 0.35);
-      root.rotation.y += dt * (0.18 + thinking * 1.2 + energy * 0.3); root.rotation.x = 0.25 + py * 0.35; root.rotation.z = -0.1;
-      for (const r of rings) { r.spin.rotation.z += dt * r.v * (1 + thinking * 5 + energy); r.g.rotation.x = r.base.x + py * 0.5 + Math.sin(t * 0.3 + r.v * 9) * 0.05; r.g.rotation.y = r.base.y + px * 0.6; }
-      heart[0].scale.setScalar(4.4 + energy * 1.6); heart[1].scale.setScalar(1.6 + energy * 1.5 + 0.06 * Math.sin(t * 1.6)); heart[2].scale.setScalar(0.7 + energy * 0.7);
-    },
+// ---------- a 3D model on the printer's plate ----------
+/** plate: its side in millimetres. turn and zoom are how anything but the mouse moves it (hands in front of the camera, later). */
+export function model(el) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 1, 8000), root = new THREE.Group(); scene.add(root); root.rotation.x = -Math.PI / 2; // printers have z up
+  scene.add(new THREE.HemisphereLight('#bfe6ff', '#04101f', 1.1)); const key = new THREE.DirectionalLight('#ffffff', 1.9); key.position.set(300, 500, 400); const rim = new THREE.DirectionalLight('#3fb2ee', 1.5); rim.position.set(-400, 150, -350); scene.add(key, rim);
+  const skin = new THREE.MeshStandardMaterial({ color: '#6d9fc4', roughness: 0.6, metalness: 0.1, side: THREE.DoubleSide, flatShading: true }); let mesh = null, plate = null, size = [80, 80, 40], idle = 0;
+  function bed(side) { if (plate) { scene.remove(plate); plate.geometry.dispose(); plate.material.dispose(); } const p = [], n = Math.round(side / 10), h = side / 2; for (let i = 0; i <= n; i++) { const a = -h + (i * side) / n; p.push(new THREE.Vector3(a, 0, -h), new THREE.Vector3(a, 0, h), new THREE.Vector3(-h, 0, a), new THREE.Vector3(h, 0, a)); } plate = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ color: '#4a93c4', transparent: true, opacity: 0.28 })); scene.add(plate); }
+  const aim = () => { const r = Math.max(30, Math.hypot(...size) / 2), d = (r / Math.sin((camera.fov / 2) * RAD)) * 1.15 / Math.min(1, camera.aspect || 1); camera.position.set(d * 0.55, size[2] / 2 + d * 0.42, d * 0.72); view.controls?.target.set(0, size[2] / 2, 0); camera.lookAt(0, size[2] / 2, 0); };
+  const view = {
+    el, scene, camera, orbit: { minDistance: 10, maxDistance: 3000, maxPolarAngle: 1.62 },
+    show(tris, dims, side = 256) { view.clear(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tris, 3)); g.computeVertexNormals(); mesh = new THREE.Mesh(g, skin); root.add(mesh); size = dims; bed(side); aim(); idle = 0; },
+    color(c) { skin.color.set(c); }, clear() { if (mesh) { root.remove(mesh); mesh.geometry.dispose(); mesh = null; } }, reset: aim,
+    turn(a, b) { idle = 0; const t = view.controls?.target ?? new THREE.Vector3(), s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(t)); s.theta -= a; s.phi = Math.max(0.15, Math.min(1.62, s.phi - b)); camera.position.setFromSpherical(s).add(t); camera.lookAt(t); },
+    zoom(k) { idle = 0; const t = view.controls?.target ?? new THREE.Vector3(), d = camera.position.clone().sub(t); d.setLength(Math.max(10, Math.min(3000, d.length() / k))); camera.position.copy(t).add(d); },
+    frame(dt) { idle += dt; if (view.controls) { view.controls.autoRotate = !!mesh && idle > 6; view.controls.autoRotateSpeed = 0.7; } },
   };
+  bed(256); aim(); el.addEventListener('pointerdown', () => { idle = 0; }); el.addEventListener('wheel', () => { idle = 0; }, { passive: true }); return view;
 }
 
 // ---------- the globe ----------
@@ -153,7 +131,7 @@ export function globe(el, data, onPick) {
     el, scene, camera, orbit: { minDistance: 1.6, maxDistance: 7 },
     fit(a) { px.value = Math.min(2, devicePixelRatio || 1); camera.fov = a < 1 ? 36 / a : 36; },
     /** Their town: a marker, and where the globe opens. */
-    home(place) { if (home) world.remove(home); home = null; if (!place) return; home = new THREE.Group(); mark = glow(AMBER, 0.12); home.add(mark); const t = label(place.name.split(',')[0], { size: 28, scale: 0.0016, color: '#ffd9a0' }); t.position.set(0.02, 0.03, 0); home.add(t); home.position.copy(spot(place.lon, place.lat, 1.012)); world.add(home); view.go(place.lon, place.lat); },
+    home(place) { if (home) world.remove(home); home = null; if (!place) return; home = new THREE.Group(); mark = glow(ICE, 0.12); home.add(mark); const t = label(place.name.split(',')[0], { size: 28, scale: 0.0016, color: '#f0f8ff' }); t.position.set(0.02, 0.03, 0); home.add(t); home.position.copy(spot(place.lon, place.lat, 1.012)); world.add(home); view.go(place.lon, place.lat); },
     /** The other towns they follow: a pin each, with its temperature. */
     towns(list) {
       const k = JSON.stringify(list.map((p) => [p.name, p.weather?.now.temp])); if (k === townKey) return; townKey = k;
@@ -250,7 +228,7 @@ export function matter(el) {
     /** An element: its nucleus (that many protons and neutrons, packed) and its electrons, shell by shell. */
     atom(e) {
       clear(); kind = 'atom'; const p = e.n, n = Math.max(0, Math.round(e.m) - e.n), all = p + n, unit = 0.115, list = [];
-      for (let i = 0; i < all; i++) { const r = unit * 1.02 * Math.cbrt(i) , y = 1 - (2 * ((i * 0.7548777) % 1)), a = i * 2.39996, q = Math.sqrt(1 - y * y); list.push([new THREE.Vector3(Math.cos(a) * q * r, y * r, Math.sin(a) * q * r), unit, Math.floor(((i + 1) * p) / all) > Math.floor((i * p) / all) ? '#ff8f6b' : '#7fa6bd']); }
+      for (let i = 0; i < all; i++) { const r = unit * 1.02 * Math.cbrt(i) , y = 1 - (2 * ((i * 0.7548777) % 1)), a = i * 2.39996, q = Math.sqrt(1 - y * y); list.push([new THREE.Vector3(Math.cos(a) * q * r, y * r, Math.sin(a) * q * r), unit, Math.floor(((i + 1) * p) / all) > Math.floor((i * p) / all) ? '#e6f6ff' : '#4a7fa8']); }
       inst(new THREE.SphereGeometry(1, 18, 12), list, 0.05); const nr = unit * Math.cbrt(all) + unit; root.add(glow(CYAN, nr * 5 + 0.5, 0.35));
       const gap = 0.52, start = Math.max(0.7, nr + 0.35);
       e.sh.forEach((count, s) => {

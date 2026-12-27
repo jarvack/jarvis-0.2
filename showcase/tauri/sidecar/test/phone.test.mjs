@@ -39,7 +39,7 @@ test('the phone, from pairing to talking', async (t) => {
   await phone.start(); t.after(() => { phone.stop(); fs.rmSync(dir, { recursive: true, force: true }); }); let cookie;
   await t.test('the page opens, but nothing else does without a pairing', async () => {
     const r = await call('GET', '/'); assert.equal(r.status, 200); assert.ok(r.text.includes('<svg') && !r.text.includes('%mark%')); assert.match(r.headers['content-security-policy'], /default-src 'none'/);
-    for (const f of ['/app.js', '/app.css', '/rec.js', '/sw.js', '/icon-180.png', '/app.webmanifest']) assert.equal((await call('GET', f)).status, 200, f);
+    for (const f of ['/app.js', '/app.css', '/rec.js', '/sw.js', '/icon-180.png', '/app.webmanifest', '/saira-400.woff2', '/michroma.woff2']) assert.equal((await call('GET', f)).status, 200, f);
     for (const [m, p] of [['GET', '/today'], ['GET', '/live'], ['POST', '/ask'], ['POST', '/hear'], ['POST', '/answer'], ['POST', '/stop'], ['POST', '/check']]) assert.equal((await call(m, p, { body: m === 'POST' ? '{"text":"x"}' : undefined })).status, 401, p);
     assert.equal((await call('GET', '/', { headers: { host: 'evil.example' } })).status, 403); assert.equal((await call('GET', '/../sidekick.mjs')).status, 401); assert.equal(got.said.length, 0);
   });
