@@ -1,6 +1,27 @@
 {
   "updates": [
     {
+      "version": "0.16.0",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Bookmarks",
+          "text": "The star keeps a page. Open them beside any page, drag them about, and make folders."
+        },
+        {
+          "kind": "improved",
+          "title": "Just your grades",
+          "text": "Every class spread out with its graph right under it. Press one for the details."
+        },
+        {
+          "kind": "improved",
+          "title": "Assignments on their own",
+          "text": "Their own part of School, a column for each day, with what’s late first."
+        }
+      ]
+    },
+    {
       "version": "0.15.0",
       "date": "2026-12-27",
       "items": [
@@ -1646,22 +1667,6 @@
           "kind": "fixed",
           "title": "Typing in Notepad works again",
           "text": "On Windows 11, typing in Notepad came out scrambled. I fixed it, emoji included."
-        }
-      ]
-    },
-    {
-      "version": "0.1.35",
-      "date": "2026-11-12",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Just say \"Hey Jarvis\"",
-          "text": "On a Mac you can now wake your Jarvis with your voice. No keys needed."
-        },
-        {
-          "kind": "improved",
-          "title": "Errors in plain English",
-          "text": "I rewrote the error messages so they make sense, with a short code if you need help."
         }
       ]
     }

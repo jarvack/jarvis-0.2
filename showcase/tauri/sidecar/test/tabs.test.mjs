@@ -45,6 +45,11 @@ for (const said of ['group my tabs', 'organize all my tabs', 'tidy up my browser
 // Browser settings: kept, sane when tampered with; ads can be let through on one site; nowhere he's been is kept if he'd rather not.
 { const m = book({ prefs: { low: 'yes', tuck: true, adsOff: ['a.com', 7, 'x y', '"><b>', 'a.com'] } }); assert.deepEqual(m.prefs, { low: true, tuck: true, groups: false, suggest: true, ads: true, adsOff: ['a.com'] }); assert.equal(m.adsHere('https://www.b.com/x'), true); assert.deepEqual(m.prefs.adsOff, ['a.com', 'b.com']); assert.equal(m.adsHere('https://b.com'), false); assert.deepEqual(book(m.save()).prefs, m.prefs); m.prefs.suggest = false; m.visit('https://c.com', 'C'); assert.equal(m.seen.length, 0); }
 
+// Bookmarks: folders, moving in and out and before another, a folder's bookmarks outlive it, and old ones carry over.
+{ const m = book({ sites: [{ url: 'https://a.com', title: 'A', icon: '' }] }); m.keepSite('https://b.com', 'B'); m.keepSite('https://c.com', 'C'); assert.equal(m.keepSite('file:///x', 'x'), false); const f = m.folder(' School '); assert.equal(f.name, 'School'); const u = (l) => l.map((x) => x.title).join('');
+  m.putSite('https://c.com', null, 'https://a.com'); assert.equal(u(m.inFolder(null)), 'CAB'); m.putSite('https://a.com', f.id); m.putSite('https://b.com', f.id, 'https://a.com'); assert.equal(u(m.inFolder(f.id)), 'BA'); m.putSite('https://a.com', 'gone', 'https://a.com'); assert.equal(u(m.inFolder(f.id)), 'BA');
+  const r = book(JSON.parse(JSON.stringify(m.save()))); assert.deepEqual(r.save(), m.save()); m.dropFolder(f.id); assert.equal(m.inFolder(null).length, 3); assert.equal(book({ sites: [{ url: 'https://a.com', folder: 'f9' }] }).sites[0].folder, null); }
+
 // Said out loud.
 const go = (element) => ({ do: 'dashboard', on: true, tab: 'browser', element });
 assert.deepEqual(quickCommand('Open the browser'), { do: 'dashboard', on: true, tab: 'browser' });

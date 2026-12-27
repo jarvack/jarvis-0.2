@@ -5,32 +5,29 @@ import { markSVG } from './logo.js';
 export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, ago, getState }) {
   const LETTERS = ['A', 'B', 'C', 'D'], tone = (l) => ({ A: 'good', B: 'fine', C: 'warn', D: 'low', E: 'low', F: 'low' })[l?.[0]] ?? 'none';
   const left = h('div.school-main'), rail = h('div.rail'), root = h('div.view.split.school', left, rail);
-  let page = 'grades', picked = null, draft = null, answers = {}, railKey = '';
-  const seg = h('div.seg', [['grades', 'Grades'], ['advice', 'Recommendations'], ['work', 'Homework'], ['setup', 'Set up']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => { page = k; draft = null; update(getState()); } }, t)));
+  let page = 'grades', opened = false, picked = null, draft = null, answers = {}, railKey = '';
+  const seg = h('div.seg', [['grades', 'Grades'], ['advice', 'Recommendations'], ['work', 'Assignments'], ['setup', 'Set up']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => { page = k; draft = null; opened = false; update(getState()); } }, t)));
   const meta = h('span.num'), body = h('div');
   left.append(h('div.head', seg, h('div.row', meta, press('Check now', () => { tell('refresh'); toast('Checking…'); }, 'quiet'))), body);
 
-  /** Its percentage over time, on a fixed scale so two classes compare fairly. */
-  function spark(hist) {
-    if (hist.length < 2) return h('span.spark');
-    const v = hist.map((x) => x[1]), lo = Math.min(60, ...v), hi = Math.max(100, ...v), W = 240, H = 40, x = (i) => (i / (v.length - 1)) * (W - 6) + 3, y = (n) => H - 3 - ((n - lo) / (hi - lo)) * (H - 6);
-    const s = h('span.spark', { title: `${hist[0][0]}: ${v[0]}%, now ${v.at(-1)}%` });
-    s.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="From ${Number(v[0])} to ${Number(v.at(-1))} percent"><polyline points="${v.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(v.length - 1).toFixed(1)}" cy="${y(v.at(-1)).toFixed(1)}" r="3" fill="currentColor"/></svg>`;
-    return s;
+  /** One class: the grade, and how it's gone since the quarter began, with the lines where the letter changes. Every graph has the same scale. */
+  function classCard(c, lo) {
+    const l = c.history, W = 400, H = 150, y = (n) => H - ((n - lo) / (100 - lo)) * H, x = (i) => (l.length < 2 ? W : (i / (l.length - 1)) * W), pts = l.map((d, i) => `${x(i).toFixed(1)},${y(d[1]).toFixed(1)}`), day = (k) => new Date(`${k}T12:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }), tip = h('span.gr-tip', { hidden: true }), dot = h('i.gr-dot'), plot = h('div.gr-plot');
+    const put = (i) => { dot.style.left = `${(x(i) / W) * 100}%`; dot.style.top = `${(y(l[i][1]) / H) * 100}%`; };
+    if (l.length > 1) {
+      plot.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="From ${Number(l[0][1])} to ${Number(l.at(-1)[1])} percent"><path class="gr-area" d="M${pts[0]} L${pts.join(' L')} L${W},${H} L0,${H} Z"/><polyline class="gr-line" points="${pts.join(' ')}"/></svg>`;
+      for (const n of [90, 80, 70, 60]) if (n > lo) plot.prepend(h('span.gr-mark', { style: { top: `${(y(n) / H) * 100}%` } }, h('i', n)));
+      put(l.length - 1); plot.append(dot, tip);
+      plot.addEventListener('pointermove', (e) => { const r = plot.getBoundingClientRect(), i = Math.max(0, Math.min(l.length - 1, Math.round(((e.clientX - r.left) / r.width) * (l.length - 1)))); put(i); tip.hidden = false; tip.textContent = `${l[i][1]}%, ${day(l[i][0])}`; tip.style.left = `${Math.max(16, Math.min(84, (x(i) / W) * 100))}%`; });
+      plot.addEventListener('pointerleave', () => { put(l.length - 1); tip.hidden = true; });
+    } else plot.append(h('p.empty', c.pct == null ? 'Nothing graded yet.' : 'The graph starts once it changes.'));
+    return h(`button.gr.${tone(c.letter)}`, { 'aria-pressed': String(opened && c.id === picked), onclick: () => { opened = !(opened && picked === c.id); picked = c.id; railKey = ''; update(getState()); } }, h('div.gr-top', h('span.gr-name', c.name), h('span.gr-pct', c.pct == null ? '' : `${c.pct}%`), h('b.gr-letter', c.letter ?? '–')), plot, l.length > 1 ? h('div.gr-days', h('span', day(l[0][0])), h('span', 'Now')) : null);
   }
-  const classRow = (c) => h(`button.class.${tone(c.letter)}`, { 'aria-pressed': String(c.id === picked), onclick: () => { picked = c.id; update(getState()); } },
-    h('span.grade', c.letter ?? '–'), h('span.what', h('b', c.name), h('small', c.missing.length ? `${c.missing.length} missing` : c.pct == null ? 'Nothing graded yet' : c.next ? `${c.next.gap} from ${/^[AEF]/.test(c.next.letter) ? 'an' : 'a'} ${c.next.letter}` : '\u00a0')), h('span.pct', c.pct == null ? '' : `${c.pct}%`));
 
   function grades(s) {
     const sc = s.school;
     if (!sc.courses.length) return [h('div.hello', h('div.crest', { innerHTML: markSVG() }), h('h2', 'Your classes, watched over'), h('p', 'Sign in to Grade Melon and your grades show up here. I’ll tell you when something is posted, work out what you need on the next test, and pick what’s most worth redoing.'), sc.error ? h('p.err', sc.error) : null, h('div.row', press('Set it up', () => { page = 'setup'; update(getState()); }, 'solid'), press('Type a class in', () => { page = 'setup'; edit(null); }, 'quiet')))];
-    return [sc.error ? h('p.err', sc.error) : null, h('div.classes', sc.courses.map(classRow)), soon(sc),
-      h('div.row.wrap', press('Where should I put my effort?', () => tell('ask', { text: 'Look at all my grades and what is due, then tell me the two or three things most worth doing this week and why.' }), 'solid'), press('Add a class', () => { page = 'setup'; edit(null); }, 'quiet'))];
-  }
-  /** Under the classes: what's late and what's due next, so the first page answers "what do I do now". */
-  function soon(sc) {
-    if (!sc.canvas) return null; const now = Date.now(), l = sc.work.filter((w) => !w.done && (w.missing || w.due >= now || w.due != null)).sort((a, b) => Number(!!b.missing) - Number(!!a.missing) || (a.due ?? 9e15) - (b.due ?? 9e15)).slice(0, 6);
-    return h('section.due-next', h('div.head', h('h2', 'Due next'), press('All homework', () => { page = 'work'; update(getState()); }, 'quiet')), l.length ? h('div.due-grid', l.map((w) => { const late = w.missing || w.due < now, days = w.due ? Math.round((new Date(w.due).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5) : null; return h(`div.due${late ? '.late' : ''}`, h('button.tick', { 'aria-label': `Clear ${w.name}`, title: 'Clear it from here', onclick: () => clear(w) }), h('div.what', h('b', w.name), h('small', w.course)), h('span.t', late ? 'Late' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days < 7 ? new Date(w.due).toLocaleDateString([], { weekday: 'long' }) : new Date(w.due).toLocaleDateString([], { month: 'short', day: 'numeric' }))); })) : h('p.empty', 'Nothing due.'));
+    return [sc.error ? h('p.err', sc.error) : null, h('div.grs', { style: { '--c': ((n) => (n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4))(sc.courses.length) } }, sc.courses.map((c) => classCard(c, Math.max(0, Math.min(60, Math.floor(Math.min(100, ...sc.courses.flatMap((k) => k.history.map((d) => d[1]))) / 10) * 10 - (Math.min(...sc.courses.flatMap((k) => k.history.map((d) => d[1])), 100) % 10 < 3 ? 10 : 0))))))];
   }
   let showCleared = false; const clear = (w) => { tell('work_hide', { id: w.id }); toast(`Cleared ${w.name}. It’s under Cleared if you want it back.`); };
   function work(s) {
@@ -41,7 +38,7 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
     for (const w of open.filter((x) => x.missing || (x.due != null && x.due < now))) put('Late or missing', w);
     for (const w of open.filter((x) => !x.missing && x.due >= now)) put(day(w.due), w);
     const row = (w) => h('div.item.gone-row', h('button.tick', { 'aria-label': `Clear ${w.name}`, title: 'Clear it from here', onclick: () => clear(w) }), h('span.t', w.due ? new Date(w.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''), h('span.what', w.name, h('small', [w.course, w.points != null ? `${w.points} points` : ''].filter(Boolean).join(', '))), h('span.row', w.url ? press('Open', () => tell('link', { url: w.url }), 'quiet') : null, press('Remind me', () => { const d = new Date(Math.max(now + 36e5, (w.due ?? now) - 4 * 36e5)), p = (n) => String(n).padStart(2, '0'); tell('remind', { text: `${w.name}${w.course ? ` (${w.course})` : ''}`, due: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}` }); toast('I’ll remind you.'); }, 'quiet')));
-    return [sc.workError ? h('p.err', sc.workError) : null, h('p.hint', { style: { margin: '0 0 14px' } }, 'Ticking one clears it from here only. Nothing changes in Canvas.'), groups.size ? [...groups].map(([k, l]) => h(`section.day-group${k === 'Late or missing' ? '.late' : ''}`, h('h3', k), l.map(row))) : h('p.empty', 'Nothing due in the next three weeks.'), sc.cleared.length ? h('details.cleared', { open: showCleared, ontoggle: (e) => { showCleared = e.target.open; } }, h('summary', `Cleared (${sc.cleared.length})`), sc.cleared.map((w) => h('div.item.two-col', h('span.what', w.name, h('small', w.course)), press('Bring back', () => tell('work_hide', { id: w.id, on: false }), 'quiet')))) : null];
+    return [sc.workError ? h('p.err', sc.workError) : null, groups.size ? h('div.work-days', [...groups].map(([k, l]) => h(`section.day-group${k === 'Late or missing' ? '.late' : ''}`, h('h3', k), l.map(row)))) : h('p.empty', 'Nothing due in the next three weeks.'), h('p.hint', { style: { margin: '26px 0 0' } }, 'Ticking one clears it from here only. Nothing changes in Canvas.'), sc.cleared.length ? h('details.cleared', { open: showCleared, ontoggle: (e) => { showCleared = e.target.open; } }, h('summary', `Cleared (${sc.cleared.length})`), sc.cleared.map((w) => h('div.item.two-col', h('span.what', w.name, h('small', w.course)), press('Bring back', () => tell('work_hide', { id: w.id, on: false }), 'quiet')))) : null];
   }
 
   // ---------- recommendations ----------
@@ -76,8 +73,8 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
     if (box) { if (box.id === c.id) { if (rail.firstChild !== boxRail) fill(rail, boxRail); return; } box = null; }
     const k = JSON.stringify(c); if (k === railKey && calc.isConnected) return; const first = !railKey.startsWith(`{"id":${JSON.stringify(c.id)}`); railKey = k;
     const cats = c.weighted ? c.groups.map((g) => g.name) : ['']; if (first || kind.options.length !== cats.length) { fill(kind, cats.map((n) => h('option', { value: n }, n || 'All work'))); aim.value = LETTERS.includes(c.target) ? c.target : c.next?.letter && LETTERS.includes(c.next.letter) ? c.next.letter : 'A'; got.value = ''; needOut.textContent = ifOut.textContent = ''; }
-    fill(rail, h('div.panel', h('div.head', h('h2', c.name), h('span.num', [s.school.period, c.period ? `period ${c.period}` : ''].filter(Boolean).join(', '))), h(`div.big-grade.${tone(c.letter)}`, h('b', c.letter ?? '–'), h('span', c.pct == null ? 'Nothing graded' : `${c.pct}%`)),
-      h('p.hint', c.teacher ?? ''), c.history.length > 1 ? spark(c.history) : null, c.groups.map((g) => h('div.cat', h('div.row', h('span.grow', g.name, c.weighted ? h('small', `${g.weight}%`) : null), h('span.num', g.pct == null ? 'nothing yet' : `${g.pct}%`)), h('div.track', h('i', { style: { width: `${Math.max(0, Math.min(100, g.pct ?? 0))}%` } })))),
+    fill(rail, h('div.panel', h('div.head', h('h2', c.name), press('Close', () => { opened = false; update(getState()); }, 'quiet')), h(`div.big-grade.${tone(c.letter)}`, h('b', c.letter ?? '–'), h('span', c.pct == null ? 'Nothing graded' : `${c.pct}%`)),
+      h('p.hint', [c.teacher, c.next && c.pct != null ? `${c.next.gap} from ${/^[AEF]/.test(c.next.letter) ? 'an' : 'a'} ${c.next.letter}` : '', c.missing.length ? `${c.missing.length} missing` : ''].filter(Boolean).join(', ')), c.groups.map((g) => h('div.cat', h('div.row', h('span.grow', g.name, c.weighted ? h('small', `${g.weight}%`) : null), h('span.num', g.pct == null ? 'nothing yet' : `${g.pct}%`)), h('div.track', h('i', { style: { width: `${Math.max(0, Math.min(100, g.pct ?? 0))}%` } })))),
       c.off ? h('p.hint', `My sums make it ${c.est}%, so your school counts something I can’t see. Take the answers below as close, not exact.`) : null,
       h('div.row', press('Play with my scores', () => play(c))), c.manual ? h('div.row', press('Edit', () => { page = 'setup'; edit(c); }, 'quiet'), sure('Remove', () => { picked = null; tell('course_remove', { id: c.id }); })) : null),
     calc,
@@ -119,7 +116,7 @@ export function schoolView({ h, fill, press, sure, field, toggle, tell, toast, a
     for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === page));
     meta.textContent = sc.busy ? 'Checking…' : sc.at ? `${sc.period ? `${sc.period}, ` : ''}checked ${ago(sc.at)}` : '';
     if (!sc.courses.some((c) => c.id === picked)) picked = sc.courses[0]?.id ?? null;
-    const solo = !(page === 'grades' || (page === 'advice' && box)) || !sc.courses.length; root.classList.toggle('solo', solo); rail.hidden = solo;
+    const solo = !((page === 'grades' && opened) || (page === 'advice' && box)) || !sc.courses.length; root.classList.toggle('solo', solo); rail.hidden = solo;
     if (page === 'setup') { const [a, b] = setup(s); if (body.firstChild !== a || body.lastChild !== b) fill(body, a, b); } else fill(body, page === 'work' ? work(s) : page === 'advice' ? advice(s) : grades(s));
     if (!solo) detail(s);
   }

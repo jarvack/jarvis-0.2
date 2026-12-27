@@ -19,12 +19,13 @@ export function address(text, engine = 'google') {
 
 export function book(saved = null) {
   let n = Date.now() % 1e9; const next = (p) => `${p}${(++n).toString(36)}`;
-  const B = { tabs: [], groups: [], at: null, closed: [], sites: [], seen: [], engine: 'google', prefs: { low: true, tuck: false, groups: false, suggest: true, ads: true, adsOff: [] } };
+  const B = { tabs: [], groups: [], at: null, closed: [], sites: [], folders: [], seen: [], engine: 'google', prefs: { low: true, tuck: false, groups: false, suggest: true, ads: true, adsOff: [] } };
   const s = saved && typeof saved === 'object' ? saved : {}, list = (v) => (Array.isArray(v) ? v : []);
   for (const g of list(s.groups).slice(0, 60)) if (/^g[a-z\d]{1,15}$/.test(g?.id) && !B.groups.some((x) => x.id === g.id)) B.groups.push({ id: g.id, name: str(g.name, 40) || 'Group', hue: HUES.includes(g.hue) ? g.hue : HUES[0], open: g.open !== false });
   for (const t of list(s.tabs).slice(0, MAX)) if (/^t[a-z\d]{1,15}$/.test(t?.id) && !B.tabs.some((x) => x.id === t.id)) B.tabs.push({ id: t.id, url: webby(t.url)?.href ?? '', title: str(t.title, 200), icon: str(t.icon, 2000), group: B.groups.some((g) => g.id === t.group) ? t.group : null });
   const links = (l, max) => list(l).filter((x) => webby(x?.url)).slice(0, max).map((x) => ({ url: x.url, title: str(x.title, 200), icon: str(x.icon, 2000), ...(x.n ? { n: Number(x.n) || 1 } : {}), ...(B.groups.some((g) => g.id === x.group) ? { group: x.group } : {}) }));
-  B.closed = links(s.closed, 25); B.sites = links(s.sites, 40); B.seen = links(s.seen, 400); B.engine = SEARCH[s.engine] ? s.engine : 'google';
+  B.closed = links(s.closed, 25); for (const f of list(s.folders).slice(0, 60)) if (/^f[a-z\d]{1,15}$/.test(f?.id) && !B.folders.some((x) => x.id === f.id)) B.folders.push({ id: f.id, name: str(f.name, 40) || 'Folder', open: f.open !== false });
+  B.sites = list(s.sites).filter((x) => webby(x?.url)).slice(0, 500).map((x) => ({ url: x.url, title: str(x.title, 200), icon: str(x.icon, 2000), folder: B.folders.some((f) => f.id === x.folder) ? x.folder : null })); B.seen = links(s.seen, 400); B.engine = SEARCH[s.engine] ? s.engine : 'google';
   { const p = s.prefs && typeof s.prefs === 'object' ? s.prefs : {}, P = B.prefs; for (const k of ['low', 'tuck', 'groups', 'suggest', 'ads']) if (typeof p[k] === 'boolean') P[k] = p[k]; P.adsOff = [...new Set(list(p.adsOff).filter((x) => typeof x === 'string' && /^[a-z\d.:[\]-]{3,253}$/.test(x)))].slice(0, 300); }
   B.at = B.tabs.some((t) => t.id === s.at) ? s.at : B.tabs[0]?.id ?? null;
 
@@ -70,9 +71,15 @@ export function book(saved = null) {
     const open = B.tabs.filter((t) => t.id !== B.at && t.url && hit(t)).slice(0, 3).map((t) => ({ tab: t.id, url: t.url, title: t.title || host(t.url) })), urls = new Set(open.map((x) => x.url));
     return [...open, ...[...B.sites.filter(hit).map((x) => ({ ...x, n: 99 })), ...B.seen.filter(hit)].filter((x) => !urls.has(x.url) && urls.add(x.url)).sort((a, b) => (b.n ?? 0) - (a.n ?? 0)).slice(0, 5 - open.length).map((x) => ({ url: x.url, title: x.title || host(x.url) }))];
   }
-  /** On the start page, or off it again. */
-  function keepSite(url, title, icon) { const i = B.sites.findIndex((x) => x.url === url); if (i >= 0) { B.sites.splice(i, 1); return false; } if (!webby(url) || B.sites.length >= 40) return false; B.sites.push({ url, title: str(title, 200) || host(url), icon: str(icon, 2000) }); return true; }
+  // Bookmarks. The ones in no folder are on the start page too.
+  const inFolder = (f) => B.sites.filter((x) => x.folder === f);
+  function folder(name) { if (B.folders.length >= 60) return null; const f = { id: next('f'), name: str(name, 40).trim() || 'New folder', open: true }; B.folders.push(f); return f; }
+  /** The folder goes; what was in it stays. */
+  function dropFolder(id) { for (const x of inFolder(id)) x.folder = null; B.folders = B.folders.filter((f) => f.id !== id); }
+  function putSite(url, f = null, before = null) { const i = B.sites.findIndex((x) => x.url === url); if (i < 0 || url === before) return; const [x] = B.sites.splice(i, 1); x.folder = B.folders.some((y) => y.id === f) ? f : null; const j = before ? B.sites.findIndex((y) => y.url === before) : -1; if (j >= 0) B.sites.splice(j, 0, x); else B.sites.push(x); }
+  /** Bookmarked, or not any more. */
+  function keepSite(url, title, icon) { const i = B.sites.findIndex((x) => x.url === url); if (i >= 0) { B.sites.splice(i, 1); return false; } if (!webby(url) || B.sites.length >= 500) return false; B.sites.push({ url, title: str(title, 200) || host(url), icon: str(icon, 2000), folder: null }); return true; }
   /** Ads let through on this one site, or not again. Says which it is now. */
   function adsHere(url) { const x = host(url), l = B.prefs.adsOff; if (!x) return false; const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); else l.push(x); return i < 0; }
-  return Object.assign(B, { adsHere, tab, group, inGroup, order, add, close, reopen, move, makeGroup, moveGroup, ungroup, closeGroup, tidy, sort, step, visit, name, guess, keepSite, save: () => { const { tabs, groups, at, closed, sites, seen, engine, prefs } = B; return { tabs, groups, at, closed, sites, seen, engine, prefs }; } });
+  return Object.assign(B, { adsHere, inFolder, folder, dropFolder, putSite, tab, group, inGroup, order, add, close, reopen, move, makeGroup, moveGroup, ungroup, closeGroup, tidy, sort, step, visit, name, guess, keepSite, save: () => { const { tabs, groups, at, closed, sites, folders, seen, engine, prefs } = B; return { tabs, groups, at, closed, sites, folders, seen, engine, prefs }; } });
 }
