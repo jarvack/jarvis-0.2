@@ -15,6 +15,8 @@ pub fn allowed(url: &Url) -> bool {
         // Pages use these for frames and for things they make themselves.
         "about" => matches!(url.path(), "blank" | "srcdoc"),
         "blob" | "data" => true,
+        // The ad blocker's own warning, in place of a page known to be harmful.
+        "chrome-extension" => url.path() == "/strictblock.html",
         _ => false,
     }
 }
@@ -71,7 +73,7 @@ mod win {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{
         take_pwstr, AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler, FaviconChangedEventHandler, HistoryChangedEventHandler,
-        ClearBrowsingDataCompletedHandler, GetCookiesCompletedHandler, NavigationCompletedEventHandler, IsDocumentPlayingAudioChangedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
+        ClearBrowsingDataCompletedHandler, GetCookiesCompletedHandler, NavigationCompletedEventHandler, ProfileAddBrowserExtensionCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
     };
     use windows_core::{Interface, BOOL, PWSTR};
 
@@ -146,6 +148,7 @@ mod win {
                 }
                 return Ok(Value::Null);
             }
+            "shield" => return shield(app, m["on"].as_bool() != Some(false), m["off"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default()),
             "forget" => return forget(app, m["what"].as_str() == Some("passwords")),
             _ => {}
         }
@@ -197,6 +200,103 @@ mod win {
         Ok(json!(true))
     }
 
+    /// The ad blocker: uBlock Origin Lite, unmodified, put into the browser's own profile (fetch-ublock.sh). It has no button
+    /// of its own in here, so what the user picks is set the way its settings page would: in a page of its own nobody sees,
+    /// closed again right after. Waits for it only when something changed, so a page opens at once the rest of the time.
+    fn shield(app: &AppHandle, on: bool, off: Vec<&str>) -> Result<Value, String> {
+        let off: Vec<&str> = off.into_iter().filter(|h| h.len() < 254 && h.contains(['.', ':']) && h.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))).take(300).collect();
+        let dir = app.path().resource_dir().map_err(|e| e.to_string())?.join("ublock");
+        let Ok(about) = std::fs::read_to_string(dir.join("manifest.json")) else { return Ok(json!("missing")) };
+        let version = serde_json::from_str::<Value>(&about).ok().and_then(|v| v["version"].as_str().map(str::to_owned)).unwrap_or_default();
+        let want = json!({ "version": version, "on": on, "off": off }).to_string();
+        let note = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("browser-shield.json");
+        if std::fs::read_to_string(&note).is_ok_and(|had| had == want) {
+            return Ok(json!("same"));
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
+        let w = hidden(app, "shield", {
+            let tx = tx.clone();
+            move |title| {
+                if let Some(r) = title.strip_prefix("done ") {
+                    let _ = tx.send(Ok(r.to_owned()));
+                }
+            }
+        })?;
+        // Windows shows long paths with a prefix that the browser part doesn't take.
+        let dir = dir.display().to_string().trim_start_matches(r"\\?\").to_owned();
+        let _ = w.with_webview(move |v| {
+            let fail = tx.clone();
+            let r = (|| unsafe {
+                let core = v.controller().CoreWebView2()?;
+                let profile = core.cast::<ICoreWebView2_13>()?.Profile()?.cast::<ICoreWebView2Profile7>()?;
+                profile.AddBrowserExtension(
+                    &windows_core::HSTRING::from(dir),
+                    &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |r, x| {
+                        match (r, x) {
+                            (Ok(()), Some(x)) => {
+                                let id = words(|p| x.Id(p));
+                                core.Navigate(&windows_core::HSTRING::from(format!("chrome-extension://{id}/dashboard.html")))?;
+                            }
+                            (r, _) => {
+                                let _ = tx.send(Err(format!("{r:?}")));
+                            }
+                        }
+                        Ok(())
+                    })),
+                )
+            })();
+            if let Err(e) = r {
+                let _ = fail.send(Err(e.to_string()));
+            }
+        });
+        let ask = APPLY.replace("$ON", if on { "true" } else { "false" }).replace("$OFF", &json!(off).to_string());
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(12);
+        // Asked again until it answers: its page and the part that listens start in their own time.
+        let answer = loop {
+            match rx.recv_timeout(std::time::Duration::from_millis(400)) {
+                Ok(r) => break r,
+                Err(_) if std::time::Instant::now() > until => break Err("no answer".into()),
+                Err(_) => {
+                    let _ = w.eval(&ask);
+                }
+            }
+        };
+        let _ = w.close();
+        match answer {
+            Ok(r) if r.starts_with('{') => {
+                let _ = std::fs::write(note, want);
+                Ok(json!("set"))
+            }
+            Ok(r) | Err(r) => {
+                eprintln!("ad blocker: {r}");
+                Ok(json!("failed"))
+            }
+        }
+    }
+    const APPLY: &str = "if (location.protocol === 'chrome-extension:' && !window.__asked) { window.__asked = true; (async () => { const s = (m) => chrome.runtime.sendMessage(m), on = $ON, off = $OFF; let d = null; for (let i = 0; i < 40 && !d; i++) { try { d = await s({ what: 'getFilteringModeDetails' }); } catch {} if (!d) await new Promise((r) => setTimeout(r, 150)); } if (!d) return 'no'; const base = on ? 2 : 0; await s({ what: 'setDefaultFilteringMode', level: base }); for (const h of d.none ?? []) if (h !== 'all-urls' && !off.includes(h)) await s({ what: 'setFilteringMode', hostname: h, level: base }); if (on) for (const h of off) await s({ what: 'setFilteringMode', hostname: h, level: 0 }); return JSON.stringify(await s({ what: 'getFilteringModeDetails' })); })().then((r) => { document.title = 'done ' + r; }, (e) => { document.title = 'done ' + e; }); }";
+
+    /// A page of the browser's that is never shown, for its housekeeping.
+    fn hidden(app: &AppHandle, id: &str, title: impl Fn(String) + Send + 'static) -> Result<WebviewWindow, String> {
+        let dash = app.get_webview_window(crate::DASH_LABEL).ok_or("The dashboard is closed.")?;
+        if let Some(old) = page(app, id) {
+            let _ = old.close();
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+        WebviewWindowBuilder::new(app, format!("{PRE}{id}"), WebviewUrl::External(Url::parse("about:blank").unwrap()))
+            .parent_raw(dash.hwnd().map_err(|e| e.to_string())?)
+            .data_directory(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("browser"))
+            .browser_extensions_enabled(true)
+            .decorations(false)
+            .shadow(false)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false)
+            .inner_size(400.0, 300.0)
+            .on_document_title_changed(move |_, t| title(t))
+            .build()
+            .map_err(|e| e.to_string())
+    }
+
     /// Puts the keyboard back in the dashboard, for the address box.
     fn to_page(app: &AppHandle) {
         if let Some(d) = app.get_webview_window(crate::DASH_LABEL) {
@@ -226,6 +326,7 @@ mod win {
             .inner_size(900.0, 600.0)
             .zoom_hotkeys_enabled(true)
             .disable_drag_drop_handler()
+            .browser_extensions_enabled(true)
             .on_navigation(allowed)
             // A link that wants its own window becomes a tab beside this one. A small window a site asks for by size is
             // usually a sign-in, which needs to talk to the page that opened it, so it stays a window.
@@ -426,8 +527,7 @@ mod win {
         let w = match had {
             Some(w) => w,
             None => {
-                make(app, "forget", Url::parse("about:blank").unwrap())?;
-                page(app, "forget").ok_or("The browser didn’t start.")?
+                hidden(app, "forget", |_| {})?
             }
         };
         if only_passwords {
@@ -439,6 +539,10 @@ mod win {
             .map_err(|e| e.to_string())?;
         } else {
             w.clear_all_browsing_data().map_err(|e| e.to_string())?;
+            // What the ad blocker remembered may have gone with it: set it again next time.
+            if let Ok(d) = app.path().app_local_data_dir() {
+                let _ = std::fs::remove_file(d.join("browser-shield.json"));
+            }
         }
         if w.label() == format!("{PRE}forget") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
@@ -468,7 +572,7 @@ mod win {
             let wait = |s| std::thread::sleep(std::time::Duration::from_secs(s));
             wait(8);
             tell(&app, json!({ "kind": "tab", "tab": "browser", "element": url }));
-            wait(12);
+            wait(24); // the ad blocker goes in first, once
             let front = FRONT.lock().unwrap().clone();
             let w = front.as_deref().and_then(|id| page(&app, id));
             let mut out = json!({ "front": front, "url": w.as_ref().and_then(|w| w.url().ok()).map(|u| u.to_string()) });
@@ -496,6 +600,17 @@ mod win {
                 out["dash"] = rx.recv_timeout(std::time::Duration::from_secs(10)).ok().and_then(|r| serde_json::from_str(&r).ok()).unwrap_or(Value::Null);
                 let p = d.inner_position().unwrap_or_default();
                 out["at"] = json!([p.x, p.y]);
+            }
+            // The ad blocker, off for that one site: what it stopped before must come through now.
+            if let (Some(w), Some(id)) = (&w, &front) {
+                out["shield"] = json!(format!("{:?}", shield(&app, true, vec!["127.0.0.1"])));
+                let _ = run(&app, &json!({ "do": "reload", "id": id }));
+                wait(12);
+                let (tx, rx) = std::sync::mpsc::channel();
+                let _ = w.eval_with_callback("document.body.innerText", move |r| {
+                    let _ = tx.send(r);
+                });
+                out["off"] = json!(rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap_or_default());
             }
             let _ = std::fs::write(file, out.to_string());
         });
@@ -533,7 +648,7 @@ mod tests {
         for good in ["https://example.com/a", "http://192.168.1.1/", "http://localhost:8000", "about:blank", "about:srcdoc", "blob:https://x.com/1"] {
             assert!(allowed(&Url::parse(good).unwrap()), "{good}");
         }
-        for bad in ["file:///c:/windows/x", "http://tauri.localhost/dashboard/index.html", "https://ipc.localhost", "http://TAURI.localhost./", "javascript:alert(1)", "ms-settings:about", "tauri://localhost", "about:config", "edge://settings", "ftp://x.com"] {
+        for bad in ["file:///c:/windows/x", "chrome-extension://abc/dashboard.html", "http://tauri.localhost/dashboard/index.html", "https://ipc.localhost", "http://TAURI.localhost./", "javascript:alert(1)", "ms-settings:about", "tauri://localhost", "about:config", "edge://settings", "ftp://x.com"] {
             assert!(!allowed(&Url::parse(bad).unwrap()), "{bad}");
         }
     }

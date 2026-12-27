@@ -25,6 +25,7 @@ Jarvis is a modified version of [Roamies](https://github.com/KenKaiii/Roamies) b
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ (VoxCeleb), [packaged by sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | tells the user's voice from others, on this PC; downloaded when they teach it, not bundled | Apache-2.0 code, CC BY 4.0 model |
 | [@vladmandic/face-api](https://github.com/vladmandic/face-api) 1.7.15, with its tiny face detector and TensorFlow.js | notices someone sitting down, on this PC, in `showcase/dashboard/vendor/face/` | MIT; TensorFlow.js Apache-2.0 |
 | [python-kasa](https://github.com/python-kasa/python-kasa) | its notes on how Kasa devices talk; no code from it is included | GPL-3.0 |
+| [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) 2026.1223.54 by Raymond Hill, with the filter lists it carries | blocks ads in the browser: bundled unmodified, with its license inside (`ublock/`); fetched by `showcase/tauri/fetch-ublock.sh` | GPL-3.0 |
 | [FFmpeg](https://ffmpeg.org) 4.1, [packaged by @ffmpeg-installer](https://www.npmjs.com/package/@ffmpeg-installer/win32-x64) | makes edited videos; downloaded the first time, run as its own program, not bundled | GPL-3.0 |
 | [AllSides Media Bias Ratings](https://www.allsides.com/media-bias) | each outlet's lean on the News tab, noncommercial use with credit | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
 | [Wikipedia](https://en.wikipedia.org) | what a town is known for, looked up when it's clicked | CC BY-SA 4.0 |

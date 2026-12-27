@@ -1,6 +1,32 @@
 {
   "updates": [
     {
+      "version": "0.14.0",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Ads blocked",
+          "text": "uBlock Origin Lite is built in. Press the shield to allow ads on a site that acts up."
+        },
+        {
+          "kind": "new",
+          "title": "Browser settings",
+          "text": "Tabs on the bottom or top, ads, searching, and your saved passwords, all in one place."
+        },
+        {
+          "kind": "improved",
+          "title": "A clean start page",
+          "text": "Your logo, one search box and your sites, on blocks that lean toward your mouse."
+        },
+        {
+          "kind": "improved",
+          "title": "Tabs on the bottom",
+          "text": "The Jarvis menu can hide while you browse too. Both are in browser settings."
+        }
+      ]
+    },
+    {
       "version": "0.13.0",
       "date": "2026-12-27",
       "items": [
@@ -1626,22 +1652,6 @@
           "kind": "new",
           "title": "Type to ask",
           "text": "Tap ⌥⌘ (Ctrl+Shift on PC) and a text box pops up by your cursor. You can pick the keys."
-        }
-      ]
-    },
-    {
-      "version": "0.1.34",
-      "date": "2026-11-11",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Explanations you can see",
-          "text": "Ask how something works and Jarvis draws it: flows, tables, charts, maps and maths."
-        },
-        {
-          "kind": "new",
-          "title": "Quizzes and 3D models",
-          "text": "It can quiz you, label photos and show moving parts in 3D, like an engine."
         }
       ]
     }

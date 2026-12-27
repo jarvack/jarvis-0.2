@@ -20,6 +20,7 @@ TRIPLE="${TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
 case "$TRIPLE" in *-windows-*|*-linux-*) ./fetch-onnxruntime.sh "$TRIPLE" ;; esac
 case "$TRIPLE" in
   *-windows-*)
+    ./fetch-ublock.sh
     mkdir -p src-tauri/binaries
     # ONNX Runtime in the voice helper needs the Visual C++ runtime, which a fresh Windows can lack (#121): it's
     # installed beside the helpers (app-local, as Microsoft allows), copied from this build machine.

@@ -33,7 +33,8 @@ them only when you ask it something about school.
 
 **The browser** in the dashboard goes to the sites you open, like any browser, and to the search engine you pick for what you
 search. The small site pictures beside the tabs come from those sites too. It keeps its own sign-ins and history on your
-computer, apart from everything else of Jarvis', and "Clear everything and sign out" removes them. Passwords you choose
+computer, apart from everything else of Jarvis', and "Clear everything and sign out" in its settings removes them. Its ad blocker, uBlock Origin Lite, works on
+your computer and sends nothing anywhere. Passwords you choose
 to save are kept by the browser part of Windows (WebView2), encrypted for your Windows account; Jarvis can't read them. Sign-ins
 that a site would drop when a browser closes are kept for a month. Jarvis doesn't look at what you browse: only when you ask him
 about the page that's open does its text go to your AI provider, once, with that question. "Group for me" sends it the titles and

@@ -9,6 +9,8 @@ showcase/tauri/src-tauri/hands-win/target/
 showcase/tauri/src-tauri/binaries/
 showcase/tauri/src-tauri/vcruntime/
 showcase/tauri/src-tauri/onnxruntime/
+showcase/tauri/src-tauri/ublock/
+showcase/tauri/src-tauri/ublock.version
 showcase/tauri/src-tauri/gen/
 
 # Dependencies

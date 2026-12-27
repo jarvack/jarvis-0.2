@@ -157,7 +157,7 @@ jobs:
           # A page for the browser to open: one plain color, that also tries to call Jarvis (it must be refused).
           $site = Join-Path $env:RUNNER_TEMP 'site'
           New-Item -ItemType Directory -Force $site | Out-Null
-          Set-Content (Join-Path $site 'index.html') '<!doctype html><title>Browser check</title><body style="margin:0;background:#00ff00">started<b id=c></b><script>document.cookie="signedin=1";setTimeout(()=>cookieStore.get("signedin").then((c)=>{document.body.append(c&&c.expires>Date.now()+864e5?" cookie kept":" cookie lost")}),6000);const i=window.__TAURI__?.core?.invoke; (i ? i("sidecar_send",{msg:{type:"menu",id:"none"}}) : Promise.reject("no bridge")).then(()=>{document.body.textContent="REACHED"},(e)=>{document.body.textContent="refused: "+e})</script>'
+          Set-Content (Join-Path $site 'index.html') '<!doctype html><title>Browser check</title><body style="margin:0;background:#00ff00">started<b id=c></b><script>document.cookie="signedin=1";setTimeout(()=>cookieStore.get("signedin").then((c)=>{document.body.append(c&&c.expires>Date.now()+864e5?" cookie kept":" cookie lost")}),6000);const tell=(t)=>{document.body.append(" ads "+t)};setTimeout(()=>fetch("https://cdn.taboola.com/libtrc/x/loader.js",{mode:"no-cors"}).then(()=>tell("through"),()=>tell("blocked")),6500);const i=window.__TAURI__?.core?.invoke; (i ? i("sidecar_send",{msg:{type:"menu",id:"none"}}) : Promise.reject("no bridge")).then(()=>{document.body.textContent="REACHED"},(e)=>{document.body.textContent="refused: "+e})</script>'
           $web = Start-Process -FilePath python -ArgumentList '-m','http.server','8099','--bind','127.0.0.1','--directory',$site -PassThru -WindowStyle Hidden
           $report = Join-Path $data 'web.json'
           $env:JARVIS_WEB_TEST = 'http://127.0.0.1:8099/'
@@ -168,7 +168,7 @@ jobs:
             Start-Sleep -Seconds 1
             $started = [bool](Get-ChildItem (Join-Path $data 'Roamies/Data/logs') -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet)
           }
-          for ($i = 0; $i -lt 45 -and -not $run.HasExited -and -not (Test-Path $report); $i++) { Start-Sleep -Seconds 1 }
+          for ($i = 0; $i -lt 110 -and -not $run.HasExited -and -not (Test-Path $report); $i++) { Start-Sleep -Seconds 1 }
           Start-Sleep -Seconds 3
           $alive = -not $run.HasExited
           # A picture of it running, kept with the build (never blocks the release).
@@ -192,6 +192,8 @@ jobs:
           Write-Host "::notice title=Browser check::$said"
           if (-not ($started -and $alive)) { throw "Jarvis didn't start (started: $started, still running: $alive)" }
           if ($said -notmatch '"passwords":true') { throw "Saving passwords is off: $said" }
+          if ($said -notmatch 'ads blocked') { throw "The ad blocker isn't blocking: $said" }
+          if ($said -notmatch 'ads through') { throw "Ads can't be allowed on one site: $said" }
           if ($said -notmatch 'cookie kept') { throw "A sign-in would be lost when Jarvis closes: $said" }
           if ($said -notmatch '"text":"refused') { throw "The browser check failed: $said" }
           Write-Host 'Jarvis installed, started and kept running, and its browser opened a page.'

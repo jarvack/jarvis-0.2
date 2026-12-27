@@ -19,12 +19,13 @@ export function address(text, engine = 'google') {
 
 export function book(saved = null) {
   let n = Date.now() % 1e9; const next = (p) => `${p}${(++n).toString(36)}`;
-  const B = { tabs: [], groups: [], at: null, closed: [], sites: [], seen: [], engine: 'google', folded: false };
+  const B = { tabs: [], groups: [], at: null, closed: [], sites: [], seen: [], engine: 'google', prefs: { low: true, tuck: false, groups: false, suggest: true, ads: true, adsOff: [] } };
   const s = saved && typeof saved === 'object' ? saved : {}, list = (v) => (Array.isArray(v) ? v : []);
   for (const g of list(s.groups).slice(0, 60)) if (/^g[a-z\d]{1,15}$/.test(g?.id) && !B.groups.some((x) => x.id === g.id)) B.groups.push({ id: g.id, name: str(g.name, 40) || 'Group', hue: HUES.includes(g.hue) ? g.hue : HUES[0], open: g.open !== false });
   for (const t of list(s.tabs).slice(0, MAX)) if (/^t[a-z\d]{1,15}$/.test(t?.id) && !B.tabs.some((x) => x.id === t.id)) B.tabs.push({ id: t.id, url: webby(t.url)?.href ?? '', title: str(t.title, 200), icon: str(t.icon, 2000), group: B.groups.some((g) => g.id === t.group) ? t.group : null });
   const links = (l, max) => list(l).filter((x) => webby(x?.url)).slice(0, max).map((x) => ({ url: x.url, title: str(x.title, 200), icon: str(x.icon, 2000), ...(x.n ? { n: Number(x.n) || 1 } : {}), ...(B.groups.some((g) => g.id === x.group) ? { group: x.group } : {}) }));
-  B.closed = links(s.closed, 25); B.sites = links(s.sites, 40); B.seen = links(s.seen, 400); B.engine = SEARCH[s.engine] ? s.engine : 'google'; B.folded = s.folded === true;
+  B.closed = links(s.closed, 25); B.sites = links(s.sites, 40); B.seen = links(s.seen, 400); B.engine = SEARCH[s.engine] ? s.engine : 'google';
+  { const p = s.prefs && typeof s.prefs === 'object' ? s.prefs : {}, P = B.prefs; for (const k of ['low', 'tuck', 'groups', 'suggest', 'ads']) if (typeof p[k] === 'boolean') P[k] = p[k]; P.adsOff = [...new Set(list(p.adsOff).filter((x) => typeof x === 'string' && /^[a-z\d.:[\]-]{3,253}$/.test(x)))].slice(0, 300); }
   B.at = B.tabs.some((t) => t.id === s.at) ? s.at : B.tabs[0]?.id ?? null;
 
   const tab = (id) => B.tabs.find((t) => t.id === id) ?? null, group = (id) => B.groups.find((g) => g.id === id) ?? null;
@@ -61,7 +62,7 @@ export function book(saved = null) {
     return { moved, made, undo: () => { B.groups = was.groups; const by = new Map(was.tabs), at = was.tabs.map(([id]) => id); for (const t of B.tabs) t.group = group(by.get(t.id))?.id ?? null; B.tabs.sort((a, b) => (at.indexOf(a.id) + 1 || 999) - (at.indexOf(b.id) + 1 || 999)); } };
   }
   function step(n) { const o = order(); if (o.length) B.at = o[(o.findIndex((t) => t.id === B.at) + n + o.length) % o.length].id; const g = group(tab(B.at)?.group); if (g) g.open = true; }
-  function visit(url, title = '') { if (!webby(url) || /^https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/search|duckduckgo\.com\/\?|bing\.com\/search)/.test(url)) return; const i = B.seen.findIndex((x) => x.url === url), x = i >= 0 ? B.seen.splice(i, 1)[0] : { url, title: '', n: 0 }; x.n = (x.n || 0) + 1; if (title) x.title = title; B.seen.unshift(x); B.seen.length = Math.min(400, B.seen.length); }
+  function visit(url, title = '') { if (!B.prefs.suggest || !webby(url) || /^https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/search|duckduckgo\.com\/\?|bing\.com\/search)/.test(url)) return; const i = B.seen.findIndex((x) => x.url === url), x = i >= 0 ? B.seen.splice(i, 1)[0] : { url, title: '', n: 0 }; x.n = (x.n || 0) + 1; if (title) x.title = title; B.seen.unshift(x); B.seen.length = Math.min(400, B.seen.length); }
   const name = (url, title) => { const x = B.seen.find((y) => y.url === url); if (x && title) x.title = title; };
   /** For what's typed so far: open tabs to go back to, then places been to, most visited first. */
   function guess(text) {
@@ -71,5 +72,7 @@ export function book(saved = null) {
   }
   /** On the start page, or off it again. */
   function keepSite(url, title, icon) { const i = B.sites.findIndex((x) => x.url === url); if (i >= 0) { B.sites.splice(i, 1); return false; } if (!webby(url) || B.sites.length >= 40) return false; B.sites.push({ url, title: str(title, 200) || host(url), icon: str(icon, 2000) }); return true; }
-  return Object.assign(B, { tab, group, inGroup, order, add, close, reopen, move, makeGroup, moveGroup, ungroup, closeGroup, tidy, sort, step, visit, name, guess, keepSite, save: () => { const { tabs, groups, at, closed, sites, seen, engine, folded } = B; return { tabs, groups, at, closed, sites, seen, engine, folded }; } });
+  /** Ads let through on this one site, or not again. Says which it is now. */
+  function adsHere(url) { const x = host(url), l = B.prefs.adsOff; if (!x) return false; const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); else l.push(x); return i < 0; }
+  return Object.assign(B, { adsHere, tab, group, inGroup, order, add, close, reopen, move, makeGroup, moveGroup, ungroup, closeGroup, tidy, sort, step, visit, name, guess, keepSite, save: () => { const { tabs, groups, at, closed, sites, seen, engine, prefs } = B; return { tabs, groups, at, closed, sites, seen, engine, prefs }; } });
 }
