@@ -79,6 +79,11 @@ jobs:
         continue-on-error: true
         run: node "$GITHUB_WORKSPACE/.github/scripts/film-lookup.mjs"
 
+      - name: Fetch the last update with a key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$GITHUB_WORKSPACE/.github/scripts/update-source.mjs"
+
       # The video maker people get, exactly as the app fetches it, on a real clip.
       - name: Edit a video
         working-directory: showcase/tauri/sidecar
@@ -148,6 +153,8 @@ jobs:
       # Installs it the way you would, opens the dashboard and checks it keeps running.
       - name: Install it and start it
         shell: pwsh
+        env:
+          JARVIS_UPDATE_KEY: ${{ github.token }}
         run: |
           $setup = Get-ChildItem "src-tauri/target/$env:TARGET/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $setup) { throw 'No installer was built' }
@@ -174,6 +181,10 @@ jobs:
             $started = [bool](Get-ChildItem (Join-Path $data 'Roamies/Data/logs') -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet)
           }
           for ($i = 0; $i -lt 110 -and -not $run.HasExited -and -not (Test-Path $report); $i++) { Start-Sleep -Seconds 1 }
+          # Its own check for updates, with a key: there's nothing newer than this build, and that's what it has to find.
+          $asked = ''
+          for ($i = 0; $i -lt 45 -and -not $run.HasExited -and -not $asked; $i++) { Start-Sleep -Seconds 1; $asked = [string](Get-ChildItem (Join-Path $data 'Roamies/Data/logs') -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' update_status ' | Select-Object -First 1).Line }
+          Write-Host "::notice title=Update check::$asked"
           Start-Sleep -Seconds 3
           $alive = -not $run.HasExited
           # A picture of it running, kept with the build (never blocks the release).
@@ -201,6 +212,7 @@ jobs:
           if ($said -notmatch 'ads through') { throw "Ads can't be allowed on one site: $said" }
           if ($said -notmatch 'cookie kept') { throw "A sign-in would be lost when Jarvis closes: $said" }
           if ($said -notmatch '"text":"refused') { throw "The browser check failed: $said" }
+          if ($asked -notmatch '"state":"none"' -or $asked -notmatch '"key":true') { throw "Checking for updates with a key failed: $asked" }
           Write-Host 'Jarvis installed, started and kept running, and its browser opened a page.'
           exit 0
 

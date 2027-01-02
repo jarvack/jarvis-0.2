@@ -2101,9 +2101,21 @@ fn login_item(app: &AppHandle, set: Option<bool>) {
     to_sidecar(app, &json!({ "type": "login_item_status", "supported": supported, "on": on, "approval": approval }));
 }
 
+/// { feed, file, key } from the sidecar, if both addresses are release files on GitHub's own API: the key goes nowhere else.
+fn private_source(v: &Value) -> Option<(tauri::Url, tauri::Url, String)> {
+    let url = |k: &str| {
+        let u = tauri::Url::parse(v.get(k)?.as_str()?).ok()?;
+        let ok = u.scheme() == "https" && u.host_str() == Some("api.github.com") && u.port().is_none() && u.path().starts_with("/repos/") && u.path().contains("/releases/assets/");
+        ok.then_some(u)
+    };
+    Some((url("feed")?, url("file")?, v.get("key")?.as_str()?.to_string()))
+}
+
 /// Checks the signed update feed (latest.json on the newest GitHub release). With `install`, downloads,
 /// verifies the signature, swaps the app in place and restarts. Progress goes to the sidecar as update_status.
-fn update(app: &AppHandle, install: bool) {
+/// `from`: { feed, file, key }, when the releases page is private: where both are on GitHub's API, and the user's
+/// read-only key. The signature is checked just the same.
+fn update(app: &AppHandle, install: bool, from: Option<Value>) {
     use tauri_plugin_updater::UpdaterExt;
     let app = app.clone();
     // Linux: only an AppImage can swap itself in place. A copy from a .deb or .rpm is told about the new version
@@ -2120,10 +2132,26 @@ fn update(app: &AppHandle, install: bool) {
             }
             to_sidecar(&app, &m);
         };
-        let found = match app.updater() {
+        let private = match from.as_ref().map(private_source) {
+            Some(None) => return status("error", json!({ "error": "that isn't where updates come from" })),
+            p => p.flatten(),
+        };
+        let updater = match &private {
+            None => app.updater(),
+            Some((feed, _, key)) => app
+                .updater_builder()
+                .endpoints(vec![feed.clone()])
+                .and_then(|b| b.header("Authorization", format!("Bearer {key}")))
+                .and_then(|b| b.header("Accept", "application/octet-stream"))
+                .and_then(|b| b.build()),
+        };
+        let mut found = match updater {
             Ok(u) => u.check().await,
             Err(e) => Err(e),
         };
+        if let (Ok(Some(u)), Some((_, file, _))) = (&mut found, &private) {
+            u.download_url = file.clone();
+        }
         match found {
             Ok(None) => status("none", json!({})),
             Ok(Some(u)) if !install => status("available", json!({ "version": u.version, "page": by_page })),
@@ -2154,7 +2182,7 @@ async fn tokio_sleep(d: Duration) {
 
 fn handle_sidecar(app: &AppHandle, msg: Value) {
     match msg.get("type").and_then(Value::as_str) {
-        Some("update") => update(app, msg.get("install").and_then(Value::as_bool) == Some(true)),
+        Some("update") => update(app, msg.get("install").and_then(Value::as_bool) == Some(true), msg.get("from").cloned()),
         Some("login_item") => login_item(app, msg.get("on").and_then(Value::as_bool)),
         Some("menu") => {
             if let Some(items) = msg.get("items").and_then(Value::as_array) {

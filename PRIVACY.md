@@ -24,7 +24,8 @@ key) receives:
 **Fish Audio** or **Google** (Gemini), whichever you pick as the voice, receives the text of each reply to speak it, only if spoken replies are on. It uses your own key for that service (for Gemini, the Gemini key you added for the AI is used unless you save a separate one for the voice).
 
 **GitHub** is used to check for and download updates, and to download a skill when you ask Jarvis to install one
-(the link you gave, or the page it found for it).
+(the link you gave, or the page it found for it). If you give it a key for a private page, that key is kept in the encrypted
+store and sent only to GitHub.
 
 **Grade Melon** (or your own copy of it), only if you use it, opens in a window of its own where you sign in yourself. That
 site and its server handle your school password; Jarvis never sees or keeps it, and only takes the gradebook the site shows.

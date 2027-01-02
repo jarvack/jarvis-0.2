@@ -10,6 +10,7 @@ const KEYS = [
   [/\b(?:sk|rk|pk)-(?:ant-|proj-|or-|svcacct-)?[A-Za-z0-9_-]{16,}/g, '<key>'],
   [/\bxai-[A-Za-z0-9_-]{16,}/g, '<key>'],
   [/\bAIza[0-9A-Za-z_-]{30,}/g, '<key>'],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, '<key>'],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, '<key>'],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '<token>'],
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/gi, '$1 <token>'],

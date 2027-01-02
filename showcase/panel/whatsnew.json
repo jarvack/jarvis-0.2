@@ -1,6 +1,17 @@
 {
   "updates": [
     {
+      "version": "0.19.0",
+      "date": "2027-01-02",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Ready for a private GitHub page",
+          "text": "Add a read-only key in Settings, Updates, and updates keep working when it’s private."
+        }
+      ]
+    },
+    {
       "version": "0.18.0",
       "date": "2027-01-02",
       "items": [
@@ -299,7 +310,7 @@
         {
           "kind": "new",
           "title": "Texts",
-          "text": "Your iPhone's texts through Phone Link. \"Text Mauricio I'm on my way\", then say yes."
+          "text": "Your iPhone's texts through Phone Link. \"Text Sam I'm on my way\", then say yes."
         },
         {
           "kind": "new",
@@ -1666,27 +1677,6 @@
           "kind": "fixed",
           "title": "Change or remove your keys",
           "text": "Every account now has Change key and Remove, so you're never stuck with an old key."
-        }
-      ]
-    },
-    {
-      "version": "0.1.35",
-      "date": "2026-11-12",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Local models with Ollama",
-          "text": "I added Ollama (beta), so Jarvis can run on AI models on your own computer."
-        },
-        {
-          "kind": "fixed",
-          "title": "Errors instead of crashes",
-          "text": "When a request failed, Jarvis used to crash. Now it just tells you what went wrong."
-        },
-        {
-          "kind": "improved",
-          "title": "Quicker, cheaper replies",
-          "text": "I trimmed Jarvis' instructions, so it thinks a bit faster and costs a bit less."
         }
       ]
     }
