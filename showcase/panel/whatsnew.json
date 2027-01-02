@@ -1,6 +1,27 @@
 {
   "updates": [
     {
+      "version": "0.17.0",
+      "date": "2027-01-02",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Films you want to watch",
+          "text": "Find any film or show in Watch and keep it on your list, with its cover."
+        },
+        {
+          "kind": "new",
+          "title": "Your own film log",
+          "text": "Rate what you’ve seen and write what you thought. Your first thoughts are kept."
+        },
+        {
+          "kind": "new",
+          "title": "Something picked for you",
+          "text": "Press for one pick, or say what you’re in the mood for and get three."
+        }
+      ]
+    },
+    {
       "version": "0.16.0",
       "date": "2026-12-27",
       "items": [
@@ -1656,17 +1677,6 @@
           "kind": "new",
           "title": "Repeating reminders",
           "text": "Ask for a reminder every day, week or month and Jarvis keeps it going."
-        }
-      ]
-    },
-    {
-      "version": "0.1.35",
-      "date": "2026-11-12",
-      "items": [
-        {
-          "kind": "fixed",
-          "title": "Typing in Notepad works again",
-          "text": "On Windows 11, typing in Notepad came out scrambled. I fixed it, emoji included."
         }
       ]
     }

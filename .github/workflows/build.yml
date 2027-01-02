@@ -74,6 +74,11 @@ jobs:
         working-directory: showcase/tauri/sidecar
         run: npm ci && npm test
 
+      # The Watch tab's lookups, for real. Says so when one has changed; never stops a release.
+      - name: Look up a film
+        continue-on-error: true
+        run: node "$GITHUB_WORKSPACE/.github/scripts/film-lookup.mjs"
+
       # The video maker people get, exactly as the app fetches it, on a real clip.
       - name: Edit a video
         working-directory: showcase/tauri/sidecar

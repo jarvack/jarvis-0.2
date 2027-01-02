@@ -5,6 +5,7 @@
 import { witCommand } from './wit.mjs';
 import { checkCommand } from './checks.mjs';
 import { callCommand } from './address.mjs';
+import { filmCommand } from './films.mjs';
 import { lightCommand } from './kasa.mjs';
 import { modeCommand } from './modes.mjs';
 import { musicCommand } from './music.mjs';
@@ -85,7 +86,7 @@ export function quickCommand(text, { sarcasm, browsing = false } = {}) {
   if (wit != null) return { do: 'sarcasm', level: wit };
   const name = callCommand(t);
   if (name) return { do: 'callme', name: name[0].toUpperCase() + name.slice(1) };
-  const more = protectCommand(t) ?? lightCommand(t) ?? modeCommand(t) ?? musicCommand(t) ?? worldCommand(t) ?? checkCommand(t);
+  const more = protectCommand(t) ?? lightCommand(t) ?? modeCommand(t) ?? musicCommand(t) ?? worldCommand(t) ?? checkCommand(t) ?? filmCommand(t);
   if (more) return more;
   // "Turn off the fan": a plug by its name, when there is one (the caller knows; the AI gets the rest).
   m = /^(?:turn|switch) (on|off) (?:the |my )?([a-z0-9' ]{2,30})$|^(?:turn|switch) (?:the |my )?([a-z0-9' ]{2,30}?) (on|off)$/.exec(t);

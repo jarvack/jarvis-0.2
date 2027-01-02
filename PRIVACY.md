@@ -69,7 +69,10 @@ for something the app can't do by itself. The video maker (FFmpeg) is downloaded
 
 **The world map** asks Wikipedia about a town when you click it.
 
-**The Watch tab** opens streaming sites and JustWatch in your browser, with the title you typed.
+**The Watch tab** opens streaming sites and JustWatch in your browser, with the title you typed. When you look for a film or
+show, that title goes to Wikipedia and TVmaze, and covers load from them. Your lists, ratings and notes stay in
+`Data/films.json` on your computer. Only when you ask for a pick do your ratings, the notes with them, your list and the mood
+you typed go to your AI provider, and the titles it picks are looked up the same way.
 
 **The World view**, only if you download it, fetches public map, flight, ship, weather and camera data from the sources
 it lists, and so shows them the places you look at.

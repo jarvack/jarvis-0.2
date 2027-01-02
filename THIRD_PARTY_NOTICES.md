@@ -32,6 +32,8 @@ Jarvis is a modified version of [Roamies](https://github.com/KenKaiii/Roamies) b
 | [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) 0.4.0 by Bilawal Sidhu, with CesiumJS and its other parts | the World tab: built unmodified by `showcase/world/pack.mjs`, downloaded when asked for, with its own license, notices and data sources inside | MIT; CesiumJS Apache-2.0 |
 | [connect](https://github.com/senchalabs/connect) 3.7.0 | serves it on this PC | MIT |
 | [Open-Meteo](https://open-meteo.com) | weather and town lookup | CC BY 4.0 data |
+| [TVmaze](https://www.tvmaze.com) | show titles and covers in the Watch tab | CC BY-SA 4.0 data |
+| [Wikipedia](https://en.wikipedia.org) | film titles in the Watch tab; covers belong to their owners and are only linked to | CC BY-SA 4.0 text |
 | [ImapFlow](https://imapflow.com) 2.12.2 | reads the inbox | MIT |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase | draws the code the iPhone scans | MIT |
 | [ical.js](https://github.com/kewisch/ical.js) 2.2.1 | reads calendar links | MPL-2.0 |

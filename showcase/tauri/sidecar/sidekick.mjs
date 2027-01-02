@@ -51,6 +51,7 @@ import { QUESTIONS, openNote, answerTurn, wantsSkip, endsChat, splitTurn, plain,
 import { SpeechText, CueFilter, VOICE_CUES, LISTEN_SECS, listenWait, listensAfter } from './speech.mjs';
 import { LIVE_IDLE, LIVE_WAIT, justWait, liveLine, saysGoodbye, wantsLive } from './live.mjs';
 import { createPrinter } from './printer.mjs';
+import { createFilms, sameTitle, sayFilm } from './films.mjs';
 import { WIT, witLine, witWord } from './wit.mjs';
 import { createSpeaker, voiceProblemText, voiceWhy } from './speaker.mjs';
 import { LITE_BUDGET, LITE_TOOLS, LITE_TURNS, liteSystem } from './lite.mjs';
@@ -83,7 +84,7 @@ import { z } from 'zod';
 import { quickCommand, quickLine } from './quick.mjs';
 import * as routines from './routines.mjs';
 import * as named from './lists.mjs';
-import { createChecks, dayDate, meant, sayDay, sayHistory, whichDay } from './checks.mjs';
+import { createChecks, dayDate, dayKey, meant, sayDay, sayHistory, whichDay } from './checks.mjs';
 import { createCalendar } from './calendar.mjs';
 import { parseTabs, tabInput, tabPrompt } from './tabsort.mjs';
 import { createSchool, needText } from './school.mjs';
@@ -2456,6 +2457,22 @@ setInterval(refreshAll, 10 * 60_000).unref?.();
 
 const briefDue = (byVoice) => !!config.morningBrief && byVoice && config.briefDay !== briefDay();
 const checks = createChecks();
+// The Watch tab's shelves (films.mjs). Picks are one small call to the cheap model, only when he asks for one.
+const films = createFilms({ ask: async (system, text) => { if (!config.model) throw new Error('Sign in to Claude first, on the Model page.'); if (overCap(usage.today().cost, config.dailyCap)) throw new Error('Today’s spending limit is reached.'); return (await oneShot({ ...(await sideRoute()), system, text })).text; } });
+const sendFilms = () => dash({ kind: 'films', films: films.state() });
+async function quickFilm(q, text) {
+  const own = q.act === 'pick' ? null : films.named(q.title); if (q.act === 'recall' && !own) return false; // not one of his: the AI gets it
+  interruptQuietly('films'); speech.stop(); activity.asked(text); let line, mood = 'happy';
+  if (q.act === 'pick') { openDash('watch'); setTimeout(() => dash({ kind: 'films_ask', only: q.kind }), 900); line = 'What are you in the mood for, sir? Or I’ll go by your ratings.'; }
+  else if (q.act === 'recall') line = sayFilm(own);
+  else try {
+    const f = own ?? (await films.find(q.title)).find((x) => ` ${sameTitle(x.title)} `.includes(` ${sameTitle(q.title)} `)); if (!f) throw new Error(`I can’t find a film or show called ${q.title}.`);
+    if (q.act === 'want') { const r = own?.seen.length ? own : await films.want(f); line = own?.seen.length ? `You’ve already seen ${own.title}. ${sayFilm(own)}` : r.had ? `${r.title} is already on your list.` : `${r.title}${r.year ? `, ${r.year},` : ''} is on your list.`; }
+    else { const i = (own?.seen.length ?? 0) - 1, v = own?.seen[i], r = v && (v.rating == null || v.at === dayKey(new Date())) ? await films.edit(own.id, i, { rating: q.rating }) : await films.saw(own ? { id: own.id } : f, { rating: q.rating }); line = `${r.title}, ${q.rating} out of 10. Noted.`; }
+    sendFilms();
+  } catch (e) { line = String(e?.message ?? e).slice(0, 200); mood = 'concerned'; }
+  logLine('quick', { films: q.act }); noteQuick(line); quickSay(line, mood); listenOn(line); return true;
+}
 /** Their history as a graph, where they are: on the phone that asked, or on the dashboard. */
 function showGraph(h, year = null) { if (onPhone()) phone.send({ t: 'graph', name: h.name, weeks: h.weeks.filter((w) => !year || w.key.startsWith(String(year))), year }); else openDash('checks', { history: h.id, year }); }
 // What the briefing uses, waited for 6 s at most: what isn't in by then is left out.
@@ -2514,6 +2531,7 @@ async function quick(text, byVoice = false) {
     const d = checks.view(3).find((x) => x.id === c.id).weeks.flat().find((x) => x.key === key), line = q.act === 'mark' ? `${c.name} is ticked off${q.day === 'today' ? '' : ` for ${q.day}`}.` : d ? sayDay(d, q.day) : `Nothing planned for ${q.day}.`;
     logLine('quick', { checks: q.act }); noteQuick(line); quickSay(line, 'happy'); listenOn(line); return true;
   }
+  if (q.do === 'films') return quickFilm(q, text);
   if (q.do === 'protect') { interruptQuietly('protect'); speech.stop(); activity.asked(text); await quickProtect(q.what); return true; }
   if (q.do === 'callme') { interruptQuietly('callme'); speech.stop(); activity.asked(text); config.callMe = cleanCalls([q.name, ...calls(config)]); saveConfig(); agentStale = true; dashState(); const line = `Very good. I’ll call you ${q.name}.`; noteQuick(`now also calls them ${q.name}`); quickSay(line); listenOn(line); return true; }
   if (q.do === 'sarcasm') { interruptQuietly('sarcasm'); speech.stop(); activity.asked(text); setSetting('sarcasm', q.level); dashState(); const n = config.sarcasm, line = n === 0 ? 'Sarcasm off, sir. Perfectly sincere from here on.' : n >= 85 ? `Sarcasm at ${n}, sir. What could possibly go wrong.` : `Sarcasm at ${n}, sir.`; noteQuick(`set the sarcasm meter to ${n} of 100 (${witWord(n)})`); quickSay(line); listenOn(line); return true; }
@@ -3083,6 +3101,15 @@ async function onDash(m) {
     case 'arrive_routine': config.arriveRoutine = routines.getRoutine(id)?.id ?? ''; saveConfig(); break;
     case 'seen': await arrived(Number(m.away) || 0); return;
     case 'eye': looked(m); return;
+    case 'films_on': sendFilms(); return;
+    case 'film_find': { const q = str(m.q, 100), n = Number(m.n) || 0; let found = [], why = ''; try { found = await films.find(q); } catch (e) { why = String(e?.message ?? e).slice(0, 200); } dash({ kind: 'films_found', n, found, why }); return; }
+    case 'film_want': await films.want(m.film ?? {}); sendFilms(); return;
+    case 'film_saw': { const f = await films.saw(m.id ? { id } : m.film ?? {}, { rating: m.rating, note: m.note, ...(m.at ? { at: m.at } : {}) }); sendFilms(); dash({ kind: 'films_open', id: f.id }); return; }
+    case 'film_edit': await films.edit(id, Number(m.i), { rating: m.rating, note: m.note, at: m.at }); sendFilms(); return;
+    case 'film_unsee': await films.unsee(id, Number(m.i)); sendFilms(); return;
+    case 'film_unwant': await films.unwant(id); sendFilms(); return;
+    case 'film_no': await films.no(m.film ?? {}); return;
+    case 'film_pick': { let picks = [], why = ''; try { picks = await films.pick({ mood: str(m.mood, 200), kind: m.only === 'film' || m.only === 'show' ? m.only : '', count: m.count, besides: Array.isArray(m.besides) ? m.besides.slice(0, 40) : [] }); } catch (e) { why = String(e?.message ?? e).slice(0, 200); logLine('films', { error: why }); } dash({ kind: 'films_picked', n: Number(m.n) || 0, picks, why }); return; }
     case 'watch_set': config.watch = (Array.isArray(m.list) ? m.list : []).map((x) => str(x, 20)).slice(0, 30); saveConfig(); break;
     case 'place_set': config.place = await findPlace(str(m.text, 80)); saveConfig(); weather = null; await refreshWeather(true); break;
     case 'refresh': await Promise.allSettled([school.refresh(true), refreshWeather(true), calendar.refresh(true), refreshPlaces(true), config.mails.length ? mail.refresh() : null]); break;

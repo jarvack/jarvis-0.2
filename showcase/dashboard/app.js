@@ -356,7 +356,7 @@ $('tabs').append(...Object.entries(tabEls).filter(([k]) => k !== 'settings').map
 const subEls = Object.fromEntries(GROUPS.filter(([, , v]) => v.length > 1).flatMap(([, , v]) => v.map((id) => [id, h('button', { id: `s-${id}`, onclick: () => go(id) }, NAMES[id])])));
 // Quiet pages end with the full name; the busy ones have it in the top bar only.
 const dockEl = document.querySelector('.dock'), askEl = $('ask'), talkEl = $('talk'); // in the browser they sit beside the page
-const SIGNED = new Set(['protection', 'phone', 'screens', 'settings', 'watch', 'costs']);
+const SIGNED = new Set(['protection', 'phone', 'screens', 'settings', 'costs']);
 const sideEls = SECTIONS.map(([id, t]) => h('button', { 'data-sec': id, onclick: () => go('settings', id) }, t));
 function go(id, arg = null) {
   if (!views[id]) return; const old = views[tab]; if (tab !== id || !old.root.isConnected) { old.leave?.(); if (scenes) scenes.show(null); tab = id; const r = views[id].root; r.classList.remove('enter'); fill($('main'), r); void r.offsetWidth; r.classList.add('enter'); }
@@ -400,7 +400,7 @@ window.__dash = (m) => {
     const m2 = state.modes.find((x) => x.id === state.mode); $('mode').hidden = !m2; if (m2) $('mode').textContent = `${m2.name} mode`; $('update').hidden = !state.update.available; $('update').textContent = 'Update ready';
     cam.update(!!state.settings.camera, state.settings.cameraGreet !== false || !!state.arriveRoutine);
     views[tab].update?.(state);
-  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'web') views.browser.hear(m); else if (m.kind === 'news') views.news.hear(m); else if (m.kind === 'print') views.printer.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'checks_history') views.checks.history(m.h); else if (m.kind === 'checks_saved') views.checks.saved(m.id); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
+  } else if (m.kind === 'pc') { if (state) state.pc = m.pc; views.home.vitals(m.pc); } else if (m.kind === 'look') cam.look(m.id); else if (m.kind === 'web') views.browser.hear(m); else if (m.kind === 'news') views.news.hear(m); else if (m.kind === 'print') views.printer.hear(m); else if (m.kind.startsWith('films')) views.watch.hear(m); else if (/^studio/.test(m.kind)) views.edit.hear(m); else if (m.kind === 'checks_history') views.checks.history(m.h); else if (m.kind === 'checks_saved') views.checks.saved(m.id); else if (m.kind === 'town') views.globe.about(m); else if (m.kind === 'need' || m.kind === 'what_if' || m.kind === 'simulate') views.school.hear(m); else if (m.kind === 'tab') go(m.tab, m.element); else if (m.kind === 'note') toast(m.text, m.bad); else if (m.kind === 'routine') views.routines.ran(m); else hear(m);
 };
 const boot = h('div.boot'); boot.innerHTML = wordSVG(); document.body.append(boot); setTimeout(() => boot.remove(), 1800);
 // While this window is in front it shows what's said itself, so the bubble by the pointer stays away.
