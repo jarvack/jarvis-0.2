@@ -94,6 +94,8 @@ export function createFilms({ file = path.join(DIR, 'films.json'), find = create
   const group = (x) => { const g = load().groups.find((y) => y.id === x); if (!g) throw new Error('That category isn’t there any more.'); return g; };
   const leave = (x) => { for (const g of load().groups) g.order = g.order.filter((y) => y !== x); };
   function make(name) { const n = flat(name, 40), d = load(); if (!n) throw new Error('What should it be called?'); const old = d.groups.find((g) => sameTitle(g.name) === sameTitle(n)); if (old) return old; if (d.groups.length >= 100) throw new Error('That’s a hundred categories already.'); const g = { id: id(), name: n, order: [], story: null, release: null, by: 'release' }; d.groups.unshift(g); return g; }
+  /** A title's own page: by its full name, then by the part after the colon or dash. */
+  async function own(f) { const short = f.title.split(/\s*[:–—]\s+|\s+-\s+/).at(-1); let r = null; for (const q of new Set([f.title, short])) { const x = same(f, await find(q, { kind: f.kind }).catch(() => [])); r ??= x; if (x?.poster) return x; } return r; }
   const tried = new Set();
   const match = (f, l = load().items) => l.find((x) => x.kind === f.kind && sameTitle(x.title) === sameTitle(f.title) && (!x.year || !f.year || Math.abs(x.year - f.year) <= 1));
   const must = (x) => { const f = load().items.find((i) => i.id === x); if (!f) throw new Error('That one isn’t on your shelves any more.'); return f; };
@@ -132,7 +134,7 @@ export function createFilms({ file = path.join(DIR, 'films.json'), find = create
       return { ...r, list: r.list.map((f) => { const own = match(f); return own ? { ...f, poster: own.poster, about: own.about, had: own.seen.length ? 'seen' : own.want ? 'want' : null } : f; }) };
     },
     /** Finds the covers of a list, a few at a time. */
-    async covers(list) { const out = list.map((f) => ({ ...f })); await few(out.filter((f) => !f.poster), 4, async (f) => { const r = same(f, await find(f.title, { kind: f.kind }).catch(() => [])); if (r) { f.poster = r.poster; f.about ||= r.about; } }); return out; },
+    async covers(list) { const out = list.map((f) => ({ ...f })); await few(out.filter((f) => !f.poster), 4, async (f) => { const r = await own(f); if (r) { f.poster = r.poster; f.about ||= r.about; } }); return out; },
     /** The ticked ones, as a category in order. Ones he's seen are in it too, but not on the want list again. */
     async addSeries({ name, films: l, by = 'release' }) {
       const list = (Array.isArray(l) ? l : []).slice(0, 80).flatMap((x) => { const f = film(x); return f ? [{ f, story: Number(x.story) || 999 }] : []; }); if (!list.length) throw new Error('None are ticked.');
@@ -141,7 +143,7 @@ export function createFilms({ file = path.join(DIR, 'films.json'), find = create
       const ok = new Set(g.release); load().no = load().no.filter((n) => !got.some(({ x }) => ok.has(x.id) && match(n, [x]))); await save(); return g;
     },
     /** Covers for whatever has none yet; each title is tried once a run. → whether anything changed. */
-    async fillIn() { const l = load().items.filter((f) => !f.poster && !tried.has(f.id)).slice(0, 80); let did = false; for (const f of l) tried.add(f.id); await few(l, 4, async (f) => { const r = same(f, await find(f.title, { kind: f.kind }).catch(() => [])); if (r?.poster) { f.poster = r.poster; f.about ||= r.about; did = true; } }); if (did) await save(); return did; },
+    async fillIn() { const l = load().items.filter((f) => !f.poster && !tried.has(f.id)).slice(0, 80); let did = false; for (const f of l) tried.add(f.id); await few(l, 4, async (f) => { const r = await own(f); if (r?.poster) { f.poster = r.poster; f.about ||= r.about; did = true; } }); if (did) await save(); return did; },
     /** The loose ones into categories, by one small call to the AI. What he's sorted himself isn't touched. */
     async sort() {
       if (!ask) throw new Error('Sign in to Claude first, on the Model page.'); const d = load(), held = new Set(d.groups.flatMap((g) => g.order)), loose = d.items.filter((f) => f.want && !held.has(f.id)).sort((a, b) => b.want - a.want).slice(0, 150); if (!loose.length) throw new Error('Everything is in a category already.');
