@@ -1,6 +1,27 @@
 {
   "updates": [
     {
+      "version": "0.18.0",
+      "date": "2027-01-02",
+      "items": [
+        {
+          "kind": "new",
+          "title": "Add a whole series",
+          "text": "Name one in Watch, press out any you don’t want, and the rest go on your list in order."
+        },
+        {
+          "kind": "new",
+          "title": "Categories for your films",
+          "text": "Make your own, drag covers between them, or have them sorted for you."
+        },
+        {
+          "kind": "improved",
+          "title": "Take one off quickly",
+          "text": "Point at a cover and press the × to take it off your list."
+        }
+      ]
+    },
+    {
       "version": "0.17.0",
       "date": "2027-01-02",
       "items": [
@@ -1666,17 +1687,6 @@
           "kind": "improved",
           "title": "Quicker, cheaper replies",
           "text": "I trimmed Jarvis' instructions, so it thinks a bit faster and costs a bit less."
-        }
-      ]
-    },
-    {
-      "version": "0.1.35",
-      "date": "2026-11-12",
-      "items": [
-        {
-          "kind": "new",
-          "title": "Repeating reminders",
-          "text": "Ask for a reminder every day, week or month and Jarvis keeps it going."
         }
       ]
     }

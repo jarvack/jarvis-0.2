@@ -1,0 +1,9 @@
+name: Film lookup
+on: { push: { branches: [film-lookup-check] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd showcase/tauri/sidecar && npm ci --ignore-scripts >/dev/null && node ../../../.github/scripts/film-lookup.mjs
