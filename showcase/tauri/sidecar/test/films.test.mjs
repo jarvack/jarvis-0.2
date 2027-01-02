@@ -50,10 +50,26 @@ answer = 'no idea'; await assert.rejects(films.pick(), /settle/); assert.deepEqu
 const again = createFilms({ file, find }); assert.equal(again.named('dune').seen[0].rating, 9.5); await again.unsee(dune.id, 0); assert.equal(again.named('dune').seen.length, 1); await again.unsee(dune.id, 0); assert.ok(!again.state().items.some((x) => x.id === dune.id));
 for (const x of again.state().items) await again.unwant(x.id); assert.equal(again.state().items.length, 0);
 
+// A whole series: in order, some left out, and the ones he's seen kept in it.
+const SW = JSON.stringify({ name: 'Moon Saga', list: [{ title: 'Moon Two', year: 1980, kind: 'film', story: 3 }, { title: 'Moon One', year: 1977, kind: 'film', story: 2 }, { title: 'Moon Zero', year: 1999, kind: 'film', story: 1 }, { title: 'Moon Zero', year: 1999, kind: 'film' }, { title: 'Moon Show', year: 2019, kind: 'show', story: 4 }, { title: 'Moon Nine', year: 2031, kind: 'film' }] });
+let sortSaid = ''; const f2 = createFilms({ file: path.join(dir, 'two.json'), now: () => day, ask: async (sys, t) => { if (/sort someone/.test(sys)) { sortSaid = t; return '{"groups":[{"name":"Laughs","tabs":[1,2]},{"name":"Alone","tabs":[3]}]}'; } return /nothing/.test(t) ? '{"name":"","list":[]}' : SW; }, find: async (q) => [{ title: q === 'Moon Two' ? 'Moon Two: The Return' : q, year: q === 'Moon One' ? 1977 : 1980, kind: 'film', poster: 'https://upload.wikimedia.org/m.jpg', about: 'x' }] });
+await f2.saw({ title: 'Moon One', year: 1977, kind: 'film' }, { rating: 9 });
+const ser = await f2.series('moon'); assert.deepEqual(ser.list.map((x) => `${x.title} ${x.year}`), ['Moon One 1977', 'Moon Two 1980', 'Moon Zero 1999', 'Moon Show 2019'], 'by release, once each, nothing unreleased'); assert.equal(ser.list[0].had, 'seen');
+await assert.rejects(f2.series('nothing'), /don’t know/); const cov = await f2.covers(ser.list); assert.deepEqual(cov.map((x) => !!x.poster), [true, true, false, false], 'a cover only from the right year');
+const g = await f2.addSeries({ name: 'Moon Saga', films: ser.list.filter((x) => x.kind === 'film'), by: 'release' }), titles = () => f2.state().groups.find((x) => x.id === g.id).order.map((i) => f2.state().items.find((x) => x.id === i).title);
+assert.deepEqual(titles(), ['Moon One', 'Moon Two', 'Moon Zero']); assert.equal(f2.named('moon one').want, null); assert.ok(!f2.named('Moon Show'), 'left out stays out');
+await f2.orderBy(g.id, 'story'); assert.deepEqual(titles(), ['Moon Zero', 'Moon One', 'Moon Two']); await f2.unwant(f2.named('moon zero').id); assert.deepEqual(titles(), ['Moon One', 'Moon Two']); await f2.orderBy(g.id, 'release'); assert.deepEqual(titles(), ['Moon One', 'Moon Two']);
+for (const t of ['Ha', 'Hee', 'Boo']) await f2.want({ title: t, year: 2001 });
+assert.equal(await f2.sort(), 2); assert.ok(!/Moon/.test(sortSaid)); let gs = f2.state().groups; assert.deepEqual(gs.map((x) => x.name), ['Laughs', 'Moon Saga']);
+await f2.move(f2.named('boo').id, gs[0].id, gs[0].order[0]); assert.equal(f2.state().groups[0].order[0], f2.named('boo').id); await f2.move(f2.named('boo').id, g.id); assert.ok(!f2.state().groups[0].order.includes(f2.named('boo').id), 'in one category at most');
+await f2.moveGroup(g.id, gs[0].id); assert.equal(f2.state().groups[0].id, g.id); await f2.ungroup(gs[0].id); assert.ok(f2.named('ha').want); await f2.ungroup(g.id, { titles: true }); assert.ok(!f2.named('moon two')); assert.equal(f2.named('moon one').seen.length, 1, 'the log stays');
+assert.deepEqual(createFilms({ file: path.join(dir, 'two.json'), find }).state().groups, []);
+
 // Said out loud.
 const q = (t) => { const r = quickCommand(t); return r?.do === 'films' ? [r.act, r.title ?? r.kind, r.rating].filter((x) => x !== undefined) : r?.do ?? null; };
 assert.deepEqual(q('Jarvis, add Dune Part Two to my watch list'), ['want', 'dune part two']); assert.deepEqual(q('put The Bear on my watchlist please'), ['want', 'the bear']);
 assert.deepEqual(q('I just watched Interstellar and I give it a 9 out of 10'), ['saw', 'interstellar', 9]); assert.deepEqual(q('I watched Arrival, eight and a half out of ten.'), ['saw', 'arrival', 8.5]); assert.deepEqual(q('rate Se7en a 7.5 out of 10'), ['saw', 'se7en', 7.5]);
 assert.deepEqual(q('What did I think of Interstellar?'), ['recall', 'interstellar']); assert.deepEqual(q('pick a movie for me'), ['pick', 'film']); assert.deepEqual(q('what should I watch tonight'), ['pick', '']);
-for (const t of ['add milk to my grocery list', 'I watched the game last night', 'pick a topic for my essay', 'give me 7 out of 10 reasons to run']) assert.ok(quickCommand(t)?.do !== 'films', t);
+assert.deepEqual(q('add the whole Star Wars series to my watch list'), ['series', 'star wars']); assert.deepEqual(q('add all the Harry Potter movies'), ['series', 'harry potter']); assert.deepEqual(q('put the entire Lord of the Rings trilogy on my watchlist'), ['series', 'lord of the rings trilogy']);
+for (const t of ['add all the eggs to my grocery list', 'add milk to my grocery list', 'I watched the game last night', 'pick a topic for my essay', 'give me 7 out of 10 reasons to run']) assert.ok(quickCommand(t)?.do !== 'films', t);
 console.log('films: passed');

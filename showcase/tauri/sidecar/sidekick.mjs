@@ -2461,9 +2461,10 @@ const checks = createChecks();
 const films = createFilms({ ask: async (system, text) => { if (!config.model) throw new Error('Sign in to Claude first, on the Model page.'); if (overCap(usage.today().cost, config.dailyCap)) throw new Error('Today’s spending limit is reached.'); return (await oneShot({ ...(await sideRoute()), system, text })).text; } });
 const sendFilms = () => dash({ kind: 'films', films: films.state() });
 async function quickFilm(q, text) {
-  const own = q.act === 'pick' ? null : films.named(q.title); if (q.act === 'recall' && !own) return false; // not one of his: the AI gets it
+  const own = q.act === 'pick' || q.act === 'series' ? null : films.named(q.title); if (q.act === 'recall' && !own) return false; // not one of his: the AI gets it
   interruptQuietly('films'); speech.stop(); activity.asked(text); let line, mood = 'happy';
   if (q.act === 'pick') { openDash('watch'); setTimeout(() => dash({ kind: 'films_ask', only: q.kind }), 900); line = 'What are you in the mood for, sir? Or I’ll go by your ratings.'; }
+  else if (q.act === 'series') { openDash('watch'); setTimeout(() => dash({ kind: 'films_ask_series', q: q.title }), 900); line = 'Pulling them up now. Press any you’d rather leave out.'; }
   else if (q.act === 'recall') line = sayFilm(own);
   else try {
     const f = own ?? (await films.find(q.title)).find((x) => ` ${sameTitle(x.title)} `.includes(` ${sameTitle(q.title)} `)); if (!f) throw new Error(`I can’t find a film or show called ${q.title}.`);
@@ -3108,6 +3109,15 @@ async function onDash(m) {
     case 'film_edit': await films.edit(id, Number(m.i), { rating: m.rating, note: m.note, at: m.at }); sendFilms(); return;
     case 'film_unsee': await films.unsee(id, Number(m.i)); sendFilms(); return;
     case 'film_unwant': await films.unwant(id); sendFilms(); return;
+    case 'film_series': { const n = Number(m.n) || 0; try { const r = await films.series(str(m.q, 100)); dash({ kind: 'films_series', n, ...r, why: '' }); const list = await films.covers(r.list); dash({ kind: 'films_series', n, name: r.name, list, why: '', covers: true }); } catch (e) { const why = String(e?.message ?? e).slice(0, 200); logLine('films', { error: why }); dash({ kind: 'films_series', n, name: '', list: [], why }); } return; }
+    case 'film_series_add': await films.addSeries({ name: m.name, films: m.films, by: m.by }); sendFilms(); if (await films.fillIn()) sendFilms(); return;
+    case 'film_sort': { let why = '', count = 0; try { count = await films.sort(); } catch (e) { why = String(e?.message ?? e).slice(0, 200); } sendFilms(); dash({ kind: 'films_sorted', why, count }); return; }
+    case 'film_group': { const g = await films.group(m.name); if (m.film) await films.move(String(m.film), g.id); sendFilms(); return; }
+    case 'film_group_name': await films.rename(id, m.name); sendFilms(); return;
+    case 'film_group_out': await films.ungroup(id, { titles: m.titles === true }); sendFilms(); return;
+    case 'film_group_by': await films.orderBy(id, m.by); sendFilms(); return;
+    case 'film_group_move': await films.moveGroup(id, m.before ? String(m.before) : null); sendFilms(); return;
+    case 'film_move': await films.move(id, m.to ? String(m.to) : null, m.before ? String(m.before) : null); sendFilms(); return;
     case 'film_no': await films.no(m.film ?? {}); return;
     case 'film_pick': { let picks = [], why = ''; try { picks = await films.pick({ mood: str(m.mood, 200), kind: m.only === 'film' || m.only === 'show' ? m.only : '', count: m.count, besides: Array.isArray(m.besides) ? m.besides.slice(0, 40) : [] }); } catch (e) { why = String(e?.message ?? e).slice(0, 200); logLine('films', { error: why }); } dash({ kind: 'films_picked', n: Number(m.n) || 0, picks, why }); return; }
     case 'watch_set': config.watch = (Array.isArray(m.list) ? m.list : []).map((x) => str(x, 20)).slice(0, 30); saveConfig(); break;
